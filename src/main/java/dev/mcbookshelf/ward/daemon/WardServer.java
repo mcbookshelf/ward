@@ -184,7 +184,8 @@ public class WardServer extends MinecraftServer {
 				WardServices.offline(),
 				LoggingLevelLoadListener.forDedicatedServer(),
 				false,
-				new NotificationManager());
+				new NotificationManager(),
+				DEFAULT_MIN_REKEY_TIME_MS);
 		this.daemon = daemon;
 		this.options = options;
 		this.fromSave = fromSave;

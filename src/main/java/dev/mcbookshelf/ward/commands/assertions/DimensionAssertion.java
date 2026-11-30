@@ -5,7 +5,6 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.DimensionArgument;
@@ -19,7 +18,6 @@ class DimensionAssertion implements Assertion {
 	public void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode) {
 		root.then(Commands.literal("dimension").then(Commands.argument("dimension", DimensionArgument.dimension())
 				.executes(ctx -> mode.check(ctx, DimensionAssertion::check))));

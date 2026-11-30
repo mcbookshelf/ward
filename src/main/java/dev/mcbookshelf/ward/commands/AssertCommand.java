@@ -2,7 +2,7 @@ package dev.mcbookshelf.ward.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
 
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 
@@ -13,12 +13,12 @@ public final class AssertCommand {
 	private AssertCommand() {
 	}
 
-	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		Assertion.Mode plain = new Assertion.Mode(true, false);
 		Assertion.Mode not = new Assertion.Mode(true, true);
 
 		dispatcher.register(Assertions.build(Commands.literal("assert")
-				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.then(Assertions.build(Commands.literal("not"), dispatcher, context, not)), dispatcher, context, plain));
+				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+				.then(Assertions.build(Commands.literal("not"), dispatcher, not)), dispatcher, plain));
 	}
 }

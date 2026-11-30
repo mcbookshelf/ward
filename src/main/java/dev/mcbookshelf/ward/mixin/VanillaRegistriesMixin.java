@@ -1,7 +1,6 @@
 package dev.mcbookshelf.ward.mixin;
 
-import java.util.function.BiConsumer;
-
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,19 +10,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.server.ReloadableServerRegistries;
+import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.util.ProblemReporter;
 
 import dev.mcbookshelf.ward.Reporter;
 import dev.mcbookshelf.ward.coverage.Coverage;
 import dev.mcbookshelf.ward.coverage.DataCoverage;
+import dev.mcbookshelf.ward.test.TestRegistries;
 
-@Mixin(ReloadableServerRegistries.class)
-public class ReloadableServerRegistriesMixin {
+@Mixin(VanillaRegistries.class)
+public class VanillaRegistriesMixin {
 	/**
 	 * Fabric's loot API can rebuild a table after its decode: only the registered instance rolls.
 	 */
-	@Inject(method = "validateLootRegistries", at = @At("HEAD"))
+	@Inject(method = "validateLootData", at = @At("HEAD"))
 	private static void stampLootTables(HolderLookup.Provider registries, CallbackInfo info) {
 		if (!Coverage.isEnabled()) {
 			return;
@@ -33,12 +33,9 @@ public class ReloadableServerRegistriesMixin {
 				.forEach(table -> DataCoverage.stampRegistered(table.key(), table.value())));
 	}
 
-	@WrapOperation(method = "validateLootRegistries", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ProblemReporter$Collector;forEach(Ljava/util/function/BiConsumer;)V"))
-	private static void catchLootValidationError(
-			ProblemReporter.Collector collector,
-			BiConsumer<String, ProblemReporter.Problem> consumer,
-			Operation<Void> original) {
-		original.call(collector, consumer.andThen((path, problem) -> {
+	@WrapOperation(method = "validateLootData", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ProblemReporter$Collector;hasAnyProblems()Z"))
+	private static boolean reportLootProblems(ProblemReporter.Collector problems, Operation<Boolean> original) {
+		problems.forEach((path, problem) -> {
 			// Problem paths render as "{<element id>@<registry>}<path>", e.g. "{blocks/stone@minecraft:loot_table}.pools[0]" (RootElementPathElement)
 			int start = path.indexOf('{');
 			int end = path.indexOf('}', start + 1);
@@ -50,11 +47,21 @@ public class ReloadableServerRegistriesMixin {
 					? String.format("%s (at %s)", problem.description(), path.substring(end + 2))
 					: problem.description();
 
-			if (problem.isFatal()) {
+			if (problem.isError()) {
 				Reporter.loadError(kind, id, message);
 			} else {
 				Reporter.loadWarning(kind, id, message);
 			}
-		}));
+		});
+
+		return original.call(problems);
+	}
+
+	/**
+	 * Vanilla fails the load on a loot error. Where a broken element is skipped, the error is only reported.
+	 */
+	@ModifyExpressionValue(method = "validateLootData", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ProblemReporter$Collector;hasErrors()Z"))
+	private static boolean keepLoadingWithLootErrors(boolean hasErrors) {
+		return hasErrors && !TestRegistries.skipsBrokenElements(Registries.LOOT_TABLE.identifier());
 	}
 }

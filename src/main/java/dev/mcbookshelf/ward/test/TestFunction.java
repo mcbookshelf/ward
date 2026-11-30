@@ -5,15 +5,14 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.function.Consumer;
 
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.context.ContextChain;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.execution.tasks.BuildContexts;
 import net.minecraft.commands.functions.CommandFunction;
+import net.minecraft.commands.functions.CommandParser;
 import net.minecraft.commands.functions.MacroFunction;
 import net.minecraft.commands.functions.StringTemplate;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,6 +30,13 @@ public record TestFunction(Identifier id, @Nullable CompoundTag arguments, List<
 	}
 
 	private record Line(String text, int number) {
+	}
+
+	/**
+	 * Vanilla's function parser reports its warnings as those of a function, unless told another kind.
+	 */
+	public interface KindHolder {
+		void ward$kind(String kind);
 	}
 
 	@Override
@@ -54,8 +60,7 @@ public record TestFunction(Identifier id, @Nullable CompoundTag arguments, List<
 	 */
 	public static List<TestFunction> fromLines(
 			Identifier id,
-			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandSourceStack context,
+			CommandParser.Provider<CommandSourceStack> parserProvider,
 			List<String> lines) {
 		TestDirectives.Builder builder = new TestDirectives.Builder();
 		List<Line> commands = new ArrayList<>();
@@ -79,21 +84,26 @@ public record TestFunction(Identifier id, @Nullable CompoundTag arguments, List<
 
 		TestDirectives directives = builder.build();
 
-		if (directives.cases().isEmpty()) {
-			return List.of(new TestFunction(id, null, compile(dispatcher, context, commands, null), directives));
-		}
+		// Closing the parser validates what the commands refer to, as for a function
+		try (CommandParser<CommandSourceStack> parser = parserProvider.create(id)) {
+			((KindHolder) parser).ward$kind("ward:test");
 
-		List<TestFunction> cases = new ArrayList<>();
-
-		for (CompoundTag arguments : directives.cases()) {
-			try {
-				cases.add(new TestFunction(id, arguments, compile(dispatcher, context, commands, arguments), directives));
-			} catch (IllegalArgumentException e) {
-				throw new IllegalArgumentException("Case " + arguments + ": " + e.getMessage());
+			if (directives.cases().isEmpty()) {
+				return List.of(new TestFunction(id, null, compile(parser, commands, null), directives));
 			}
-		}
 
-		return cases;
+			List<TestFunction> cases = new ArrayList<>();
+
+			for (CompoundTag arguments : directives.cases()) {
+				try {
+					cases.add(new TestFunction(id, arguments, compile(parser, commands, arguments), directives));
+				} catch (IllegalArgumentException e) {
+					throw new IllegalArgumentException("Case " + arguments + ": " + e.getMessage());
+				}
+			}
+
+			return cases;
+		}
 	}
 
 	private static String readCommand(ListIterator<String> lines) {
@@ -109,16 +119,12 @@ public record TestFunction(Identifier id, @Nullable CompoundTag arguments, List<
 		return command.toString();
 	}
 
-	private static List<Entry> compile(
-			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandSourceStack context,
-			List<Line> lines,
-			@Nullable CompoundTag arguments) {
+	private static List<Entry> compile(CommandParser<CommandSourceStack> parser, List<Line> lines, @Nullable CompoundTag arguments) {
 		List<Entry> commands = new ArrayList<>();
 
 		for (Line line : lines) {
 			String command = line.text().startsWith("$") ? substitute(line, arguments) : line.text();
-			commands.add(new Entry(command, parseCommand(dispatcher, context, command, line.number()), line.number()));
+			commands.add(new Entry(command, parseCommand(parser, command, line.number()), line.number()));
 		}
 
 		return commands;
@@ -143,18 +149,13 @@ public record TestFunction(Identifier id, @Nullable CompoundTag arguments, List<
 		return MacroFunction.stringify(value);
 	}
 
-	@SuppressWarnings("unchecked")
-	private static ContextChain<CommandSourceStack> parseCommand(
-			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandSourceStack context,
-			String command,
-			int line) {
+	private static ContextChain<CommandSourceStack> parseCommand(CommandParser<CommandSourceStack> parser, String command, int line) {
 		if (command.startsWith("/")) {
 			throw new IllegalArgumentException("Unknown or invalid command '" + command + "' on line " + line + " (do not use a preceding forwards slash)");
 		}
 
 		try {
-			return ((BuildContexts<CommandSourceStack>) CommandFunction.parseCommand(dispatcher, context, new StringReader(command))).command;
+			return parser.parse(new StringReader(command));
 		} catch (CommandSyntaxException e) {
 			throw new IllegalArgumentException("Whilst parsing command on line " + line + ": " + e.getMessage());
 		}
