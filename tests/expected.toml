@@ -10,6 +10,7 @@ passed = [
   "ward:assert_score",
   "ward:assert_items",
   "ward:assert_predicate",
+  "ward:validation_warning",
   "ward:assert_biome",
   "ward:assert_run",
   "ward:assert_loaded",
@@ -225,6 +226,9 @@ unreached = []
 # Load diagnostics by kind: the id, and a part of the message
 [diagnostics."minecraft:function"]
 "ward:broken" = "Unknown or incomplete command"
+# What a command refers to is validated: an error rejects the file, a warning does not
+"ward:validation_error" = "are not provided in this context"
+"ward:helper/validation_warning" = "always false"
 
 [diagnostics."minecraft:tags/function"]
 "ward:broken" = "Missing references: ward:this_function_does_not_exist"
@@ -234,6 +238,8 @@ unreached = []
 "ward:invalid" = "Not a json array"
 "ward:ref_missing" = "unbound value"
 "ward:this_table_does_not_exist" = "Referenced but not defined"
+# A validation error: vanilla fails the whole load on it, the daemon reports it and goes on
+"ward:recursive" = "recursively called"
 
 # A tag that names a missing element: the reference is dropped, or no client could join
 [diagnostics."minecraft:enchantment"]
@@ -257,6 +263,8 @@ unreached = []
 "ward:invalid_cases" = "Value must be a list of compounds"
 "ward:invalid_case_argument" = "Case {n:1}: Macro line on line 2: No value for 'missing'"
 "ward:invalid_slash" = "preceding forwards slash"
+"ward:invalid_validation" = "are not provided in this context"
+"ward:validation_warning" = "always false"
 "ward:invalid_number" = "Value must be a whole number"
 "ward:invalid_successes" = "@required_successes is above @max_attempts"
 "ward:unknown_directive" = "Invalid directive @does_not_exist on line 1: Unknown directive"

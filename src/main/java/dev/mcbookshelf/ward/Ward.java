@@ -17,11 +17,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.ArgumentUtils;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.synchronization.ArgumentUtils;
-import net.minecraft.data.registries.VanillaRegistries;
-import net.minecraft.world.flag.FeatureFlags;
 
 import dev.mcbookshelf.ward.commands.AssertCommand;
 import dev.mcbookshelf.ward.commands.AwaitCommand;
@@ -43,28 +40,25 @@ public class Ward implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
-		CommandRegistrationCallback.EVENT.register((dispatcher, context, _) -> registerCommands(dispatcher, context));
+		CommandRegistrationCallback.EVENT.register((dispatcher, _, _) -> registerCommands(dispatcher));
 	}
 
 	public static String version() {
 		return FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
 	}
 
-	public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
-		FailCommand.register(dispatcher, context);
-		SucceedCommand.register(dispatcher, context);
-		LogCommand.register(dispatcher, context);
-		AssertCommand.register(dispatcher, context);
-		AwaitCommand.register(dispatcher, context);
-		DummyCommand.register(dispatcher, context);
+	public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+		FailCommand.register(dispatcher);
+		SucceedCommand.register(dispatcher);
+		LogCommand.register(dispatcher);
+		AssertCommand.register(dispatcher);
+		AwaitCommand.register(dispatcher);
+		DummyCommand.register(dispatcher);
 	}
 
 	public static void exportCommandTree(Path outputDir) {
-		CommandBuildContext context = CommandBuildContext.simple(
-				VanillaRegistries.createReloadableLookup(VanillaRegistries.createWorldLookup()),
-				FeatureFlags.DEFAULT_FLAGS);
 		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
-		registerCommands(dispatcher, context);
+		registerCommands(dispatcher);
 
 		JsonObject tree = ArgumentUtils.serializeNodeToJson(dispatcher, dispatcher.getRoot());
 		Path output = outputDir.resolve(version().split("\\+", 2)[0] + ".json");

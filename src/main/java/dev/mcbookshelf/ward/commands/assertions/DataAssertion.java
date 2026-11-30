@@ -6,7 +6,6 @@ import java.util.Objects;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.NbtPathArgument;
@@ -25,7 +24,6 @@ class DataAssertion implements Assertion {
 	public void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode) {
 		for (ArgProvider<DataAccessor> provider : DataCommands.SOURCE_PROVIDERS) {
 			root.then(provider.wrap(Commands.literal("data"), p -> p

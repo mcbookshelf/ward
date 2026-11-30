@@ -5,7 +5,6 @@ import java.util.List;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 
 public final class Assertions {
@@ -32,10 +31,9 @@ public final class Assertions {
 	public static LiteralArgumentBuilder<CommandSourceStack> build(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Assertion.Mode mode) {
 		for (Assertion assertion : ASSERTIONS) {
-			assertion.attach(root, dispatcher, context, mode);
+			assertion.attach(root, dispatcher, mode);
 		}
 
 		return root;

@@ -11,7 +11,6 @@ import com.mojang.brigadier.context.ParsedCommandNode;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.execution.EntryAction;
 import net.minecraft.commands.execution.ExecutionControl;
@@ -23,7 +22,6 @@ public interface Assertion {
 	void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode);
 
 	static String getRawArgument(CommandContext<?> ctx, String name) {

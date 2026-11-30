@@ -10,7 +10,6 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.ContextChain;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.FunctionInstantiationException;
@@ -37,7 +36,6 @@ class FunctionAssertion implements Assertion {
 	public void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode) {
 		root.then(Commands.literal("function")
 				.then(Commands.argument("function", FunctionArgument.functions())
@@ -70,7 +68,7 @@ class FunctionAssertion implements Assertion {
 			List<InstantiatedFunction<CommandSourceStack>> functions;
 
 			try {
-				functions = instantiate(context, sender.dispatcher());
+				functions = instantiate(context);
 			} catch (CommandSyntaxException e) {
 				throw test.failure(ComponentUtils.fromMessage(e.getRawMessage()));
 			}
@@ -98,14 +96,12 @@ class FunctionAssertion implements Assertion {
 			});
 		}
 
-		private static List<InstantiatedFunction<CommandSourceStack>> instantiate(
-				CommandContext<CommandSourceStack> context,
-				CommandDispatcher<CommandSourceStack> dispatcher) throws CommandSyntaxException {
+		private static List<InstantiatedFunction<CommandSourceStack>> instantiate(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 			List<InstantiatedFunction<CommandSourceStack>> functions = new ArrayList<>();
 
 			for (CommandFunction<CommandSourceStack> function : FunctionArgument.getFunctions(context, "function")) {
 				try {
-					functions.add(function.instantiate(null, dispatcher));
+					functions.add(function.instantiate(null));
 				} catch (FunctionInstantiationException e) {
 					throw ExecuteCommand.ERROR_FUNCTION_CONDITION_INSTANTATION_FAILURE.create(function.id(), e.messageComponent());
 				}

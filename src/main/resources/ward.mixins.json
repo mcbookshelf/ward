@@ -21,14 +21,15 @@
     "PlayerListMixin",
     "PlayerMixin",
     "RegistryLoadTaskMixin",
-    "ReloadableServerRegistriesMixin",
     "ReloadableServerResourcesMixin",
     "SavedDataStorageMixin",
     "ServerAdvancementManagerMixin",
     "ServerFunctionLibraryMixin",
+    "ServerFunctionLibraryParserMixin",
     "ServerPlayerMixin",
     "TagLoaderMixin",
-    "TranslatableContentsMixin"
+    "TranslatableContentsMixin",
+    "VanillaRegistriesMixin"
   ],
   "server": [
     "server.MainMixin"

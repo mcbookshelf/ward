@@ -7,15 +7,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
 
 import dev.mcbookshelf.ward.Messages;
 import dev.mcbookshelf.ward.test.AssertResult;
@@ -26,10 +25,9 @@ class ChatAssertion implements Assertion {
 	public void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode) {
 		root.then(Commands.literal("chat")
-				.then(Commands.argument("pattern", StringArgumentType.string())
+				.then(Commands.argument("pattern", StringArgument.string())
 						.executes(ctx -> mode.check(ctx, attempt -> check(attempt, false)))
 						.then(Commands.argument("players", EntityArgument.players())
 								.executes(ctx -> mode.check(ctx, attempt -> check(attempt, true))))));
@@ -37,7 +35,7 @@ class ChatAssertion implements Assertion {
 
 	private static AssertResult check(CommandContext<CommandSourceStack> context, boolean players) throws CommandSyntaxException {
 		TestExecutor executor = TestExecutor.current();
-		String pattern = StringArgumentType.getString(context, "pattern");
+		String pattern = StringArgument.getString(context, "pattern");
 		Pattern compiled = compile(pattern);
 		Stream<String> messages = players
 				? EntityArgument.getPlayers(context, "players").stream().flatMap(p -> executor.chatMessages(p.getUUID()))

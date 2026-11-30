@@ -13,11 +13,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import net.minecraft.commands.Commands;
 import net.minecraft.server.ReloadableServerRegistries;
 import net.minecraft.server.ReloadableServerResources;
+import net.minecraft.server.ServerFunctionLibrary;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
-import net.minecraft.server.permissions.PermissionSet;
 
 import dev.mcbookshelf.ward.test.TestLibrary;
 
@@ -25,19 +24,14 @@ import dev.mcbookshelf.ward.test.TestLibrary;
 public abstract class ReloadableServerResourcesMixin {
 	@Shadow
 	@Final
-	private Commands commands;
+	private ServerFunctionLibrary functionLibrary;
 	@Unique
 	private TestLibrary ward$testLibrary;
 
 	@Inject(method = "<init>", at = @At("RETURN"))
-	private void createTestLibrary(
-			CallbackInfo info,
-			@Local(argsOnly = true) ReloadableServerRegistries.LoadResult loadingContext,
-			@Local(argsOnly = true) PermissionSet functionCompilationPermissions) {
-		this.ward$testLibrary = new TestLibrary(
-				loadingContext.lookupWithUpdatedTags(),
-				functionCompilationPermissions,
-				this.commands.getDispatcher());
+	private void createTestLibrary(CallbackInfo info, @Local(argsOnly = true) ReloadableServerRegistries.LoadResult loadingContext) {
+		// Tests are parsed as functions are: same permissions, registries and validation
+		this.ward$testLibrary = new TestLibrary(loadingContext.lookupWithUpdatedTags(), this.functionLibrary.parserProvider);
 	}
 
 	@ModifyReturnValue(method = "listeners", at = @At("RETURN"))

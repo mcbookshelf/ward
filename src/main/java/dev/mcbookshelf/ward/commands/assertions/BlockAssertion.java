@@ -7,7 +7,6 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.blocks.BlockPredicateArgument;
@@ -27,10 +26,9 @@ class BlockAssertion implements Assertion {
 	public void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode) {
 		root.then(Commands.literal("block").then(Commands.argument("pos", BlockPosArgument.blockPos())
-				.then(Commands.argument("block", BlockPredicateArgument.blockPredicate(context))
+				.then(Commands.argument("block", BlockPredicateArgument.blockPredicate())
 						.executes(ctx -> mode.check(ctx, BlockAssertion::check)))));
 	}
 
