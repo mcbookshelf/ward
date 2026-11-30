@@ -26,7 +26,7 @@ public final class AwaitCommand {
 		dispatcher.register(Assertions.build(Commands.literal("await")
 				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 				.then(Assertions.build(Commands.literal("not"), dispatcher, not))
-				.then(Commands.literal("delay").then(Commands.argument("time", TimeArgument.time())
+				.then(Commands.literal("delay").then(Commands.argument("time", TimeArgument.time(0))
 						.executes(AwaitCommand::delay))), dispatcher, plain));
 	}
 
