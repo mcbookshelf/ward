@@ -5,7 +5,6 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -16,6 +15,7 @@ import net.minecraft.server.commands.ExecuteCommand;
 import net.minecraft.server.commands.item.BlockItemAccessor;
 import net.minecraft.server.commands.item.EntityItemAccessor;
 import net.minecraft.server.commands.item.ItemAccessor;
+import net.minecraft.server.commands.item.ItemCommands;
 
 import dev.mcbookshelf.ward.Messages;
 import dev.mcbookshelf.ward.test.AssertResult;
@@ -25,14 +25,13 @@ class SlotsAssertion implements Assertion {
 	public void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode) {
 		root.then(Commands.literal("slots")
 				.then(Commands.literal("entity").then(Commands.argument("entities", EntityArgument.entities())
-						.then(Commands.argument("slots", SlotSourceArgument.slotSource(context))
+						.then(Commands.argument("slots", SlotSourceArgument.slotSource(ItemCommands.SLOT_SOURCE_CONTEXT))
 								.executes(ctx -> mode.check(ctx, SlotsAssertion::countForEntity)))))
 				.then(Commands.literal("block").then(Commands.argument("pos", BlockPosArgument.blockPos())
-						.then(Commands.argument("slots", SlotSourceArgument.slotSource(context))
+						.then(Commands.argument("slots", SlotSourceArgument.slotSource(ItemCommands.SLOT_SOURCE_CONTEXT))
 								.executes(ctx -> mode.check(ctx, SlotsAssertion::countForBlock))))));
 	}
 
@@ -47,7 +46,7 @@ class SlotsAssertion implements Assertion {
 	}
 
 	private static AssertResult count(CommandContext<CommandSourceStack> context, ItemAccessor<?> accessor) throws CommandSyntaxException {
-		SlotSourceArgument.Result slots = SlotSourceArgument.getSlotSource(context, "slots");
+		SlotSourceArgument.SlotResult slots = SlotSourceArgument.getSlotSource(context, "slots");
 		int count = ExecuteCommand.countSlots(context.getSource(), accessor, slots);
 
 		return AssertResult.of(count, negated -> Messages.translatable(

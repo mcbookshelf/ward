@@ -189,10 +189,12 @@ def check_aborted(
 
 
 def check_bench(running: RunningEnvironment) -> list[str]:
-    """Bench a function, a function that does not exist and a command that does not parse."""
-    commands = ["function ward:helper/pass", "function ward:helper/typo", "sya hi"]
-    passed, typo, broken = run_bench(PACKS, running, commands, warmup=100, duration=200)
-    for report in (passed, typo, broken):
+    """Bench a function, a missing one, a command that does not parse and an invalid one."""
+    # The item modifier reads the attacker, which a command does not have
+    invalid = 'item modify entity @s weapon.mainhand {type:"set_name",name:"x",entity:"attacker"}'
+    commands = ["function ward:helper/pass", "function ward:helper/typo", "sya hi", invalid]
+    passed, typo, broken, rejected = run_bench(PACKS, running, commands, warmup=100, duration=200)
+    for report in (passed, typo, broken, rejected):
         outcome = report.failed or f"{len(report.times)} samples, {report.commands} commands"
         detail(f"{report.name}: {outcome}")
 
@@ -203,6 +205,8 @@ def check_bench(running: RunningEnvironment) -> list[str]:
         problems.append(f"bench: {typo.name} did not report its first run as failed")
     if not broken.failed or broken.times:
         problems.append(f"bench: {broken.name} should not parse, and was measured")
+    if "are not provided in this context" not in (rejected.failed or ""):
+        problems.append(f"bench: {rejected.name} should fail its validation: {rejected.failed!r}")
     return problems
 
 

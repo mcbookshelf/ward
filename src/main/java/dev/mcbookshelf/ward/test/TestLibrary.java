@@ -9,10 +9,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 
-import com.mojang.brigadier.CommandDispatcher;
-
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
+import net.minecraft.commands.functions.CommandParser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.FileToIdConverter;
@@ -20,7 +18,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.permissions.PermissionSet;
 
 import dev.mcbookshelf.ward.Reporter;
 import dev.mcbookshelf.ward.Ward;
@@ -29,16 +26,11 @@ public class TestLibrary implements PreparableReloadListener {
 	private static final FileToIdConverter TEST_FUNCTION_LISTER = new FileToIdConverter("test", ".mcfunction");
 
 	private final TestRegistries registries;
-	private final PermissionSet testCompilationPermissions;
-	private final CommandDispatcher<CommandSourceStack> dispatcher;
+	private final CommandParser.Provider<CommandSourceStack> parserProvider;
 
-	public TestLibrary(
-			HolderLookup.Provider registries,
-			PermissionSet testCompilationPermissions,
-			CommandDispatcher<CommandSourceStack> dispatcher) {
+	public TestLibrary(HolderLookup.Provider registries, CommandParser.Provider<CommandSourceStack> parserProvider) {
 		this.registries = new TestRegistries(registries);
-		this.testCompilationPermissions = testCompilationPermissions;
-		this.dispatcher = dispatcher;
+		this.parserProvider = parserProvider;
 	}
 
 	@Override
@@ -57,14 +49,13 @@ public class TestLibrary implements PreparableReloadListener {
 	}
 
 	private Map<Identifier, TestFunction> parse(ResourceManager manager) {
-		CommandSourceStack compilationContext = Commands.createCompilationContext(this.testCompilationPermissions);
 		Map<Identifier, TestFunction> tests = new ConcurrentHashMap<>();
 
 		TEST_FUNCTION_LISTER.listMatchingResources(manager).entrySet().parallelStream().forEach(entry -> {
 			Identifier id = TEST_FUNCTION_LISTER.fileToId(entry.getKey());
 
 			try {
-				List<TestFunction> cases = TestFunction.fromLines(id, this.dispatcher, compilationContext, readLines(entry.getValue()));
+				List<TestFunction> cases = TestFunction.fromLines(id, this.parserProvider, readLines(entry.getValue()));
 
 				for (int index = 0; index < cases.size(); index++) {
 					TestFunction test = cases.get(index);

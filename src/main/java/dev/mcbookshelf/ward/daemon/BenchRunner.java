@@ -230,10 +230,10 @@ final class BenchRunner implements Runner {
 
 	private InstantiatedFunction<CommandSourceStack> compile(String name, List<String> lines) {
 		Identifier id = Identifier.fromNamespaceAndPath(Ward.MOD_ID, "bench/" + this.index + "/" + name);
-		CommandFunction<CommandSourceStack> function = CommandFunction.fromLines(id, this.server.getFunctions().getDispatcher(), this.source, lines);
 
+		// A command that does not parse and one that fails its validation throw different exceptions
 		try {
-			return function.instantiate(null, this.server.getFunctions().getDispatcher());
+			return CommandFunction.fromLines(id, this.server.getFunctions().library.parserProvider, lines).instantiate(null);
 		} catch (Exception e) {
 			throw new IllegalArgumentException(Messages.describe(e));
 		}

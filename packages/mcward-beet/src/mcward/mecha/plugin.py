@@ -1,9 +1,11 @@
 """Parse test files with Ward's command tree (after github.com/CarbonSmasher/packtest-beet)."""
 
+import json
 import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from beet import Context, JsonFile
 from tokenstream import TokenStream, set_location
@@ -62,19 +64,25 @@ def beet_default(ctx: Context) -> None:
 
 
 def _command_tree(version: str | None) -> Path:
-    """The newest bundled command tree at or below the given Ward version."""
+    """The newest bundled command tree mecha can read, at or below the given Ward version."""
     trees = {tuple(map(int, p.stem.split("."))): p for p in RESOURCES_DIR.glob("*.json")}
     target = _parse_version(version)
 
-    if target is None:
-        return trees[max(trees)]
+    for key in sorted(trees, reverse=True):
+        if target is None or key <= target:
+            tree = trees[key]
+            if _has_parsers(json.loads(tree.read_text(encoding="utf-8"))):
+                return tree
 
-    closest = max((key for key in trees if key <= target), default=None)
-    if closest is None:
-        available = ", ".join(trees[key].stem for key in sorted(trees))
-        raise ValueError(f"No ward command tree for version {version!r} (available: {available}).")
+    available = ", ".join(trees[key].stem for key in sorted(trees))
+    raise ValueError(f"No ward command tree for version {version!r} (available: {available}).")
 
-    return trees[closest]
+
+def _has_parsers(node: dict[str, Any]) -> bool:
+    """Minecraft 26.4 describes an argument without the parser mecha reads."""
+    if node.get("type") == "argument" and "parser" not in node:
+        return False
+    return all(_has_parsers(child) for child in node.get("children", {}).values())
 
 
 def _parse_version(version: str | float | None) -> tuple[int, float, float] | None:
