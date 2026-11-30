@@ -4,23 +4,24 @@ import java.util.Objects;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.SlotArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.commands.execution.ExecutionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -43,16 +44,16 @@ public final class DummyCommand {
 	private DummyCommand() {
 	}
 
-	private static final SuggestionProvider<CommandSourceStack> SUGGEST_NAME = (context, builder) -> {
+	private static final SuggestionProvider<CommandSourceStack> SUGGEST_NAME = SuggestionProviders.serverOnly((server, _, builder) -> {
 		builder.suggest("@s");
-		PlayerList playerList = context.getSource().getServer().getPlayerList();
+		PlayerList playerList = server.getPlayerList();
 		playerList.getPlayers().stream().filter(player -> player instanceof Dummy).forEach(player -> builder.suggest(player.getGameProfile().name()));
 		return builder.buildFuture();
-	};
+	});
 
-	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		dispatcher.register(Commands.literal("dummy")
-				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 				.then(Commands.argument("name", EntityArgument.player()).suggests(SUGGEST_NAME)
 						.then(Commands.literal("spawn").executes(asPacket(DummyCommand::spawn)))
 						.then(Commands.literal("leave").executes(asPacket(DummyCommand::leave)))
@@ -61,10 +62,10 @@ public final class DummyCommand {
 						.then(Commands.literal("swap").executes(asPacket(DummyCommand::swap)))
 						.then(Commands.literal("attack").then(Commands.argument("entity", EntityArgument.entity()).executes(asPacket(DummyCommand::attack))))
 						.then(Commands.literal("mine").then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(asPacket(DummyCommand::mine))))
-						.then(Commands.literal("sneak").then(Commands.argument("active", BoolArgumentType.bool()).executes(asPacket(DummyCommand::sneak))))
-						.then(Commands.literal("sprint").then(Commands.argument("active", BoolArgumentType.bool()).executes(asPacket(DummyCommand::sprint))))
-						.then(Commands.literal("mainhand").then(Commands.argument("slot", IntegerArgumentType.integer(0, 8)).executes(asPacket(ctx -> selectSlot(ctx, 0)))))
-						.then(Commands.literal("selectslot").then(Commands.argument("slot", IntegerArgumentType.integer(1, 9)).executes(asPacket(ctx -> selectSlot(ctx, 1)))))
+						.then(Commands.literal("sneak").then(Commands.argument("active", BooleanArgument.bool()).executes(asPacket(DummyCommand::sneak))))
+						.then(Commands.literal("sprint").then(Commands.argument("active", BooleanArgument.bool()).executes(asPacket(DummyCommand::sprint))))
+						.then(Commands.literal("mainhand").then(Commands.argument("slot", IntegerArgument.integer(0, 8)).executes(asPacket(ctx -> selectSlot(ctx, 0)))))
+						.then(Commands.literal("selectslot").then(Commands.argument("slot", IntegerArgument.integer(1, 9)).executes(asPacket(ctx -> selectSlot(ctx, 1)))))
 						.then(Commands.literal("drop")
 								.executes(asPacket(ctx -> dropFromMainHand(ctx, false)))
 								.then(Commands.literal("all").executes(asPacket(ctx -> dropFromMainHand(ctx, true))))
@@ -159,7 +160,7 @@ public final class DummyCommand {
 
 	private static int sneak(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		Dummy dummy = getDummy(context);
-		boolean active = BoolArgumentType.getBool(context, "active");
+		boolean active = BooleanArgument.getBool(context, "active");
 		if (dummy.isShiftKeyDown() == active) throw Messages.error(active ? "ward.dummy.already_sneaking" : "ward.dummy.not_sneaking", dummy.getName());
 		dummy.press(active, dummy.getLastClientInput().sprint());
 		return Command.SINGLE_SUCCESS;
@@ -167,7 +168,7 @@ public final class DummyCommand {
 
 	private static int sprint(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		Dummy dummy = getDummy(context);
-		boolean active = BoolArgumentType.getBool(context, "active");
+		boolean active = BooleanArgument.getBool(context, "active");
 		if (dummy.isSprinting() == active) throw Messages.error(active ? "ward.dummy.already_sprinting" : "ward.dummy.not_sprinting", dummy.getName());
 		dummy.press(dummy.getLastClientInput().shift(), active);
 		dummy.setSprinting(active);
@@ -179,7 +180,7 @@ public final class DummyCommand {
 	 */
 	private static int selectSlot(CommandContext<CommandSourceStack> context, int first) throws CommandSyntaxException {
 		Dummy dummy = getDummy(context);
-		int slot = IntegerArgumentType.getInteger(context, "slot");
+		int slot = IntegerArgument.getInteger(context, "slot");
 		if (dummy.getInventory().getSelectedSlot() == slot - first) throw Messages.error("ward.dummy.already_selected", dummy.getName(), slot);
 		dummy.getInventory().setSelectedSlot(slot - first);
 		return Command.SINGLE_SUCCESS;

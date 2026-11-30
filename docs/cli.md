@@ -149,8 +149,8 @@ config:
 }
 ```
 
-It uses the commands of the newest Ward. To match an older mod, name its
-version:
+It uses the commands of the newest Ward that mecha can read. To match an older
+mod, name its version:
 
 ```json
 {

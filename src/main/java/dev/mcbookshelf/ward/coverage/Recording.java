@@ -1,10 +1,8 @@
 package dev.mcbookshelf.ward.coverage;
 
-import java.util.Set;
-
 import com.mojang.serialization.MapCodec;
+import org.jspecify.annotations.Nullable;
 
-import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.slot.SlotCollection;
 import net.minecraft.world.item.slot.SlotSource;
@@ -37,8 +35,8 @@ sealed interface Recording<T> {
 		}
 
 		@Override
-		public Set<ContextKey<?>> getReferencedContextParams() {
-			return this.inner.getReferencedContextParams();
+		public @Nullable Boolean constantValue(ConstantConditionEvaluationContext context) {
+			return this.inner.constantValue(context);
 		}
 
 		@Override
@@ -57,11 +55,6 @@ sealed interface Recording<T> {
 		@Override
 		public MapCodec<? extends LootItemFunction> codec() {
 			return this.inner.codec();
-		}
-
-		@Override
-		public Set<ContextKey<?>> getReferencedContextParams() {
-			return this.inner.getReferencedContextParams();
 		}
 
 		@Override
@@ -116,11 +109,6 @@ sealed interface Recording<T> {
 		@Override
 		public MapCodec<? extends SlotSource> codec() {
 			return this.inner.codec();
-		}
-
-		@Override
-		public Set<ContextKey<?>> getReferencedContextParams() {
-			return this.inner.getReferencedContextParams();
 		}
 
 		@Override

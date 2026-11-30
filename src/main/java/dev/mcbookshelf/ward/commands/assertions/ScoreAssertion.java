@@ -8,7 +8,6 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import net.minecraft.advancements.predicates.MinMaxBounds;
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ObjectiveArgument;
@@ -27,7 +26,6 @@ class ScoreAssertion implements Assertion {
 	public void attach(
 			LiteralArgumentBuilder<CommandSourceStack> root,
 			CommandDispatcher<CommandSourceStack> dispatcher,
-			CommandBuildContext context,
 			Mode mode) {
 		root.then(Commands.literal("score")
 				.then(Commands.argument("target", ScoreHolderArgument.scoreHolder())
@@ -56,8 +54,8 @@ class ScoreAssertion implements Assertion {
 
 	private static AssertResult check(CommandContext<CommandSourceStack> context, BiPredicate<Integer, Integer> operation, String op) throws CommandSyntaxException {
 		Scoreboard scoreboard = context.getSource().getServer().getScoreboard();
-		ScoreHolder target = ScoreHolderArgument.getName(context, "target");
-		ScoreHolder source = ScoreHolderArgument.getName(context, "source");
+		ScoreHolder target = ScoreHolderArgument.getName(context, "target", ScoreHolderArgument.EMPTY_WILDCARD);
+		ScoreHolder source = ScoreHolderArgument.getName(context, "source", ScoreHolderArgument.EMPTY_WILDCARD);
 		Objective targetObjective = ObjectiveArgument.getObjective(context, "target_objective");
 		Objective sourceObjective = ObjectiveArgument.getObjective(context, "source_objective");
 		ReadOnlyScoreInfo targetScore = scoreboard.getPlayerScoreInfo(target, targetObjective);
@@ -79,7 +77,7 @@ class ScoreAssertion implements Assertion {
 	private static AssertResult checkRange(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		MinMaxBounds.Ints range = RangeArgument.Ints.getRange(context, "range");
 		Scoreboard scoreboard = context.getSource().getServer().getScoreboard();
-		ScoreHolder target = ScoreHolderArgument.getName(context, "target");
+		ScoreHolder target = ScoreHolderArgument.getName(context, "target", ScoreHolderArgument.EMPTY_WILDCARD);
 		Objective targetObjective = ObjectiveArgument.getObjective(context, "target_objective");
 		ReadOnlyScoreInfo scoreInfo = scoreboard.getPlayerScoreInfo(target, targetObjective);
 
