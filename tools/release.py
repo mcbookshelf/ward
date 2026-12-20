@@ -1,13 +1,16 @@
 """Publish the versions of the tree that have no tag; the tag comes last, so rerun on failure."""
 
 import argparse
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
+from typing import IO
 
 import httpx
 
@@ -67,11 +70,20 @@ def release_python(dry_run: bool) -> int:
 
 
 def release_java(dry_run: bool) -> int:
-    """Build and publish the mod to Modrinth when its full version has no tag yet."""
+    """Publish the built mod, or add this Minecraft to the last release if nothing changed."""
     version = read_gradle_property("mod_version")
     minecraft = read_gradle_property("minecraft_version")
     tag = f"v{version}+{minecraft}"
     previous = last_tag("v[0-9]*+*")
+
+    reusable = None
+    if previous and not tag_exists(tag) and can_reuse(previous, version, minecraft):
+        reusable = modrinth_release(previous.removeprefix("v"))
+    if reusable and minecraft in reusable["game_versions"]:
+        print(f"java: {previous} already supports {minecraft}")
+        return 0
+    if reusable and dry_run:
+        print(f"java: would add {minecraft} to {previous} if the jar did not change, else:")
 
     if (skip := check_released("java", tag, previous, dry_run)) is not None:
         return skip
@@ -79,6 +91,11 @@ def release_java(dry_run: bool) -> int:
     gradlew = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
     subprocess.run([gradlew, "build"], check=True)
     jar = mod_jar()
+
+    if reusable and same_contents(jar, download_jar(reusable)):
+        add_game_version(reusable, minecraft)
+        print(f"java: added {minecraft} to {previous}")
+        return 0
 
     notes = release_notes("java", previous)
     publish_modrinth(version, minecraft, jar, changelog=notes)
@@ -88,6 +105,23 @@ def release_java(dry_run: bool) -> int:
     create_release(tag, f"Ward {version}+{minecraft}", notes, assets=[jar], prerelease=prerelease)
     print(f"java: released {tag}")
     return 0
+
+
+def can_reuse(previous: str, version: str, minecraft: str) -> bool:
+    """Whether the previous release may take this Minecraft; a full release never joins a beta."""
+    mod, _, supported = previous.removeprefix("v").partition("+")
+    return mod == version and ("-" in minecraft or "-" not in supported)
+
+
+def same_contents(jar: Path | IO[bytes], other: Path | IO[bytes]) -> bool:
+    """Whether two jars hold the same files; the manifest names the Minecraft of the build."""
+
+    def contents(file: Path | IO[bytes]) -> dict[str, bytes]:
+        with zipfile.ZipFile(file) as archive:
+            names = set(archive.namelist()) - {"META-INF/MANIFEST.MF"}
+            return {name: archive.read(name) for name in names}
+
+    return contents(jar) == contents(other)
 
 
 def check_released(stream: str, tag: str, previous: str | None, dry_run: bool) -> int | None:
@@ -102,13 +136,44 @@ def check_released(stream: str, tag: str, previous: str | None, dry_run: bool) -
     return None
 
 
-def publish_modrinth(version: str, minecraft: str, jar: Path, changelog: str) -> None:
-    """Upload the jar as a new Modrinth version, skipping an already published one."""
+def modrinth_release(number: str) -> dict | None:
+    """The Modrinth version with this number."""
+    with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
+        published = get_json(client, f"{MODRINTH_API}/project/{PROJECT_ID}/version")
+    return next((entry for entry in published if entry["version_number"] == number), None)
+
+
+def download_jar(release: dict) -> IO[bytes]:
+    url = release["files"][0]["url"]
+    response = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=120)
+    response.raise_for_status()
+    return io.BytesIO(response.content)
+
+
+def add_game_version(release: dict, minecraft: str) -> None:
+    """List one more Minecraft on a Modrinth version; the token needs the "write versions" scope."""
+    response = httpx.patch(
+        f"{MODRINTH_API}/version/{release['id']}",
+        headers={"User-Agent": USER_AGENT, "Authorization": modrinth_token()},
+        json={"game_versions": [*release["game_versions"], minecraft]},
+        timeout=30,
+    )
+    if response.is_error:
+        raise SystemExit(
+            f"release: modrinth update failed ({response.status_code}): {response.text}"
+        )
+
+
+def modrinth_token() -> str:
     if not (token := os.environ.get("MODRINTH_TOKEN", "")):
         raise SystemExit("release: MODRINTH_TOKEN is required")
+    return token
 
+
+def publish_modrinth(version: str, minecraft: str, jar: Path, changelog: str) -> None:
+    """Upload the jar as a new Modrinth version, skipping an already published one."""
     number = f"{version}+{minecraft}"
-    headers = {"User-Agent": USER_AGENT, "Authorization": token}
+    headers = {"User-Agent": USER_AGENT, "Authorization": modrinth_token()}
 
     with httpx.Client(base_url=MODRINTH_API, headers=headers, timeout=120) as client:
         published = client.get(f"/project/{PROJECT_ID}/version")

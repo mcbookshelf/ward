@@ -71,7 +71,7 @@ jobs:
           case "$STREAM" in
             minecraft)
               echo "title=build(mod): support minecraft $VERSION" >> "$GITHUB_OUTPUT"
-              echo "body=Merging releases Ward for Minecraft **$VERSION** to Modrinth." >> "$GITHUB_OUTPUT"
+              echo "body=Merging adds Minecraft **$VERSION** to the last Ward release on Modrinth, or publishes a new one if the jar changed." >> "$GITHUB_OUTPUT"
               ;;
             python)
               echo "title=chore(release): bump python to $VERSION" >> "$GITHUB_OUTPUT"
