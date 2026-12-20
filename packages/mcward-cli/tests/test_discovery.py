@@ -21,6 +21,7 @@ def write_datapack(
     directory.mkdir(parents=True, exist_ok=True)
     meta = {"pack": {"min_format": min_format, "max_format": max_format}}
     (directory / "pack.mcmeta").write_text(json.dumps(meta), encoding="utf-8")
+    (directory / "data").mkdir(exist_ok=True)
     return directory
 
 
@@ -32,6 +33,7 @@ def write_zipped_datapack(
     meta = {"pack": {"min_format": min_format, "max_format": max_format}}
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("pack.mcmeta", json.dumps(meta))
+        archive.writestr("data/ns/function/f.mcfunction", "")
     return path
 
 
@@ -94,6 +96,19 @@ class TestDiscoverDatapacks:
             [datapack] = discover_datapacks([pattern])
             assert datapack.path == pack.resolve()
 
+    def test_absolute_and_recursive_patterns(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Absolute globs and ** work, like pointing -p at another project's build."""
+        write_datapack(tmp_path / "build" / "v1" / "my_pack", 81, 81)
+        write_datapack(tmp_path / "build" / "v2" / "other", 81, 81)
+        (tmp_path / "sub").mkdir()
+        monkeypatch.chdir(tmp_path / "sub")
+
+        for pattern in [str(tmp_path / "build" / "**"), "../build/**/"]:
+            names = sorted(dp.path.name for dp in discover_datapacks([pattern]))
+            assert names == ["my_pack", "other"], pattern
+
     def test_zipped_packs_are_discovered(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -116,6 +131,32 @@ class TestDiscoverDatapacks:
         monkeypatch.chdir(tmp_path)
 
         assert discover_datapacks(DEFAULT_PATTERNS) == []
+
+    def test_resource_packs_are_ignored(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A pack.mcmeta without a data folder next to it is not a datapack."""
+        write_datapack(tmp_path / "datapack", 81, 81)
+        resources = tmp_path / "resourcepack"
+        (resources / "assets").mkdir(parents=True)
+        (resources / "pack.mcmeta").write_text('{"pack": {"pack_format": 64}}', encoding="utf-8")
+        with zipfile.ZipFile(tmp_path / "resources.zip", "w") as archive:
+            archive.writestr("pack.mcmeta", '{"pack": {"pack_format": 64}}')
+            archive.writestr("assets/ns/lang/en_us.json", "{}")
+        monkeypatch.chdir(tmp_path)
+
+        assert [dp.path.name for dp in discover_datapacks(DEFAULT_PATTERNS)] == ["datapack"]
+
+    def test_packs_come_in_stacking_order(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The game sorts deployed packs by file name, where pack-extras.zip is before pack.zip."""
+        for name in ("pack", "alpha", "pack-extras"):
+            write_datapack(tmp_path / name, 81, 81)
+        monkeypatch.chdir(tmp_path)
+
+        names = [dp.path.name for dp in discover_datapacks(["pack", "pack-extras", "alpha"])]
+        assert names == ["alpha", "pack-extras", "pack"]
 
 
 class TestParseDatapack:
@@ -149,11 +190,14 @@ class TestParseDatapack:
         pack.mkdir()
         (pack / "pack.mcmeta").write_text(json.dumps({"pack": {}}), encoding="utf-8")
 
-        with pytest.raises(click.ClickException):
+        with pytest.raises(click.ClickException) as error:
             parse_datapack(pack)
+
+        assert str(pack) in error.value.message
+        assert "missing 'min_format'" in error.value.message
 
     def test_empty_format_list_raises_click_exception(self, tmp_path: Path) -> None:
         pack = write_datapack(tmp_path / "pack", [], [])
 
-        with pytest.raises(click.ClickException, match="Invalid pack format"):
+        with pytest.raises(click.ClickException, match="unexpected pack format"):
             parse_datapack(pack)

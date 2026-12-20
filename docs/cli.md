@@ -1,110 +1,159 @@
 # Command-line tooling
 
-The `mcward` CLI installs headless test servers and runs your datapacks
-against them. Everything needed to run them — server jar, Fabric loader, the
-Ward mod, and even Java itself — is downloaded and cached automatically in
-the user cache directory (`~/.cache/mcward` on Linux,
-`%LOCALAPPDATA%\mcward\Cache` on Windows).
-
-Java is resolved from a recent enough `java` on the `PATH`, and otherwise a
-[Temurin](https://adoptium.net) JRE is provisioned into the cache while
-installing a test server.
+The `mcward` command runs your datapack tests. It downloads everything it
+needs: Java, the Minecraft server, and the Ward mod.
 
 ```sh
 uv tool install mcward[cli]   # or: pip install mcward[cli]
 ```
 
-## `mcward test`
+## Run tests
 
+```sh
+mcward test
 ```
-mcward test [-p <pack>]... [-v <version>]... [selector]
+
+`mcward` alone, or `ward`, does the same thing.
+
+Ward finds your packs on its own. It looks at the current folder, its children,
+and `datapacks/*`.
+
+It picks Minecraft versions from the `pack_format` range of your packs. Ward
+installs each version on first use, then runs the full suite on it. When the
+range spans several major versions, Ward asks which ones to use. Without a
+terminal, it uses all of them.
+
+### Options
+
+```text
+mcward test [-p <pack>]... [-v <version>]... [<selector>]
 ```
 
-Runs datapack tests. This is the default command: `mcward` alone, or
-`ward`, runs tests directly.
+- `-p <pack>`: choose packs yourself, by path or glob (`-p "path/to/datapacks/*"`).
+- `-v <version>`: pin one or more versions (`-v 26.1.2 -v 26.2`).
+- `<selector>`: run a subset of tests. `mypack:*` runs a namespace,
+  `mypack:chest/*` a folder. The default `*:*` runs everything. Tests in the
+  `minecraft` namespace never run, so keep tests in your own namespace.
+- `--world <path>`: run in a copy of a [saved world](world.md#saved-world).
+- `--coverage`: show which parts of your packs the tests run. See
+  [coverage](coverage.md) for this option and the ones that go with it.
+- `--junit-xml <file>`: write the results as JUnit XML, one `<testsuite>` per
+  version. Most CI services can display this file.
+- `--reporter github`: print for GitHub Actions. See [run in CI](#run-in-ci).
+- `--verbose`: list every test and every coverage row, not a summary.
+- `--watch`: run again when a file changes. See [watch mode](#watch-mode).
 
-- **Packs** are discovered from the current directory, its children, and
-  `datapacks/*` — any folder or zip with a `pack.mcmeta`. Use `-p` with
-  paths or glob patterns to override (quote patterns, e.g.
-  `-p "world/datapacks/bs.*"`, so the shell doesn't expand them first).
-- **Versions** default to the Minecraft versions compatible with the
-  discovered packs' `pack_format` range (newest release of each supported
-  line, plus the latest snapshot when supported). Use `-v` to pin one or
-  several explicitly. Versions are installed on first use.
-- **selector** filters which tests run, using resource selector syntax:
-  `*:*` (default), `ward:*`, `mypack:chest/*`, ... Tests in the `minecraft`
-  namespace are reserved for vanilla built-ins (like `minecraft:always_pass`)
-  and are never selected — define tests in your own pack's namespace.
+### Watch mode
 
-Each selected version runs the full test suite; results stream into a live
-display, and the command exits non-zero if any test fails or anything in a
-datapack fails to load.
+`--watch` (or `-w`) runs the tests, then again each time a pack file changes.
+A change in the [saved world](world.md#saved-world) counts too.
+The report files a run writes, such as `coverage.html`, do not count.
+The server keeps running between runs, so each one takes about a second.
 
-### Reporters
+While it waits, these keys work:
 
-`--reporter` (also on `beet test`) selects how results are presented:
+- `a` or `Enter`: run every selected test again.
+- `p`: type a selector and press `Enter` to run only those tests, such as
+  `mypack:chest/*`. `Escape` cancels, and `a` goes back to every test.
+- `q`: quit. The servers keep running for the next time.
 
-- **`live`** (default) — the interactive display. Failure positions and
-  load diagnostics show the file as a `path:line` relative to the project
-  root, which most terminals detect and open at the right line.
-- **`github`** — plain logs plus [GitHub Actions annotations](https://docs.github.com/en/actions/reference/workflow-commands-for-github-actions):
-  each failed test becomes an `::error` pointing at the failing line of its
-  `.mcfunction` file, datapack load problems annotate the broken file, and
-  test failures are merged across versions into a single annotation.
-  Files are resolved automatically: `mcward test` annotates the tested pack
-  directories themselves, `beet test` maps built tests back to the source
-  files they were loaded from (plugin-generated tests have no file to
-  annotate and are reported without one).
+`--watch` does not work with `--reporter github`.
+
+## ward.toml
+
+Settings that stay with your project go in a `ward.toml` file, in the folder
+you run the tests from.
+
+| Key | Value | Effect |
+| --- | --- | --- |
+| `world` | path, relative to the file | The [saved world](world.md#saved-world) tests run in |
+| `origin` | `[x, z]` | Where [test areas](world.md#position) are placed |
+| `coverage.minimum` | percentage | The [coverage a run has to reach](coverage.md#require-a-minimum) |
+| `coverage.ignore` | list of rules | What [coverage leaves out](coverage.md#ignore-code) |
+
+```toml
+world = "world"
+
+[coverage]
+minimum = 80
+```
+
+## Time commands
+
+```sh
+mcward bench "function mypack:a" "function mypack:b"
+```
+
+See [benchmarks](bench.md).
+
+## Run in CI
+
+Use the `github` reporter. It prints plain logs, and each failed test becomes
+an annotation on the failing line of your `.mcfunction` file. Broken datapack
+files get annotated too.
 
 ```yaml
 - name: run datapack tests
   run: uvx "mcward[cli]" test -v 26.1.2 -v 26.2 --reporter github
 ```
 
-## Managing versions
+## Manage servers
 
-```
-mcward install [version] [--force]   install a test server (--force reinstalls)
-mcward clean [version]               remove an installed version
-mcward list [--remote]               installed versions, or available ones with --remote
-```
-
-Run without a version argument, these prompt interactively.
-
-## The daemon
-
-```
-mcward start [version]      start a test server in the background
-mcward stop [version|-a]    stop it (or all of them with --all)
-mcward status               show running daemons and whether they respond
+```text
+mcward install [<version>] [--force]   install a test server (--force reinstalls)
+mcward clean [<version>]               remove an installed one
+mcward list [--remote]                 installed versions, or all available ones
 ```
 
-`mcward test` starts servers on demand, but a server started once with
-`mcward start` is reused by every subsequent test run, which makes
-iteration much faster. Daemons keep running until stopped.
+Without a version, these commands ask you to pick one.
 
-## `beet test`
+When Modrinth has a newer Ward mod for an installed version, the next start
+updates it first, so a local run uses the same mod as a fresh install on CI.
 
-Installing the `mcward[beet]` extra extends the
-[beet](https://github.com/mcbeet/beet) toolchain with a `test` command:
+## Keep servers running
 
-```
-beet test [-v <version>]... [selector]
-```
+`mcward test` starts servers when it needs them and leaves them running, so
+the next run starts faster. A server that runs nothing for an hour stops by itself.
+A server serves one `mcward` at a time: a second run on the same version waits
+for the first one to end.
+You can also manage them yourself:
 
-It builds the current beet project (the `mcward.beet.plugin` plugin is
-required automatically so `test/` folders are picked up), then runs the
-built pack exactly like `mcward test`.
-
-To include test functions in your regular `beet build` output as well, require
-the plugin in your project config:
-
-```yaml
-require:
-  - mcward.beet.plugin
+```text
+mcward start [<version>]         start a server in the background
+mcward stop [<version>|--all]    stop one, or all of them
+mcward status                    show running servers
 ```
 
-Custom toolchains built on beet can reuse either layer: add the click
-command to their own group (`from mcward.beet import test`), or call
-`test_project(project, versions=..., selector=...)` directly — it returns
-the `TestSession` without the CLI exit semantics.
+## beet
+
+The `mcward[beet]` extra adds a `test` command to
+[beet](https://github.com/mcbeet/beet):
+
+```sh
+beet test [-v <version>]... [<selector>]
+```
+
+It builds your project, then tests the built pack. Every `mcward test` option works.
+With `--watch`, it builds and tests again when a project file or the saved world changes.
+It skips the files that `beet watch` skips.
+
+### mecha
+
+The `mcward[mecha]` extra adds a [mecha](https://github.com/mcbeet/mecha)
+plugin that parses test files with Ward's commands. Require it in your beet
+config:
+
+```json
+{
+  "require": ["mcward.mecha"]
+}
+```
+
+It uses the commands of the newest Ward that mecha can read. To match an older
+mod, name its version:
+
+```json
+{
+  "meta": { "ward": { "version": "1.2" } }
+}
+```

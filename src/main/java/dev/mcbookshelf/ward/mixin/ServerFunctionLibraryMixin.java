@@ -8,11 +8,13 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import net.minecraft.server.ServerFunctionLibrary;
 
-import dev.mcbookshelf.ward.report.Diagnostic;
-import dev.mcbookshelf.ward.report.ReportManager;
+import dev.mcbookshelf.ward.Reporter;
 
 @Mixin(ServerFunctionLibrary.class)
 public class ServerFunctionLibraryMixin {
+	/**
+	 * The lambda of reload that logs "Failed to load function".
+	 */
 	@WrapOperation(method = "lambda$reload$7", at = @At(value = "INVOKE", target = "Lorg/slf4j/Logger;error(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V"))
 	private static void catchFunctionError(
 			Logger logger,
@@ -21,6 +23,6 @@ public class ServerFunctionLibraryMixin {
 			Object e,
 			Operation<Void> original) {
 		original.call(logger, message, id, e);
-		ReportManager.report(Diagnostic.error("minecraft:function", id.toString(), Diagnostic.describe((Throwable) e)));
+		Reporter.loadError("minecraft:function", id.toString(), (Throwable) e);
 	}
 }

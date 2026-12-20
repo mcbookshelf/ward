@@ -11,11 +11,9 @@ import net.minecraft.commands.arguments.ComponentArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 
-import dev.mcbookshelf.ward.TestExecutor;
+import dev.mcbookshelf.ward.Messages;
+import dev.mcbookshelf.ward.test.TestExecutor;
 
-/**
- * The fail command for explicitly failing a test.
- */
 public final class FailCommand {
 	private FailCommand() {
 	}
@@ -23,28 +21,20 @@ public final class FailCommand {
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
 		dispatcher.register(Commands.literal("fail")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.executes(FailCommand::failWithoutMessage)
+				.executes(_ -> fail(Messages.translatable("ward.fail")))
 				.then(Commands.argument("message", ComponentArgument.textComponent(context))
-						.executes(FailCommand::failWithMessage)));
+						.executes(FailCommand::fail)));
 	}
 
-	private static int failWithoutMessage(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		TestExecutor.current().fail(Component.translatable("ward.fail"));
-		return 0;
+	private static int fail(Component message) throws CommandSyntaxException {
+		throw TestExecutor.current().failure(message);
 	}
 
-	private static int failWithMessage(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		TestExecutor executor = TestExecutor.current();
-
-		Component message;
-
+	private static int fail(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		try {
-			message = ComponentArgument.getResolvedComponent(context, "message");
+			return fail(ComponentArgument.getResolvedComponent(context, "message"));
 		} catch (CommandSyntaxException e) {
-			message = ComponentUtils.fromMessage(e.getRawMessage());
+			return fail(ComponentUtils.fromMessage(e.getRawMessage()));
 		}
-
-		executor.fail(message);
-		return 0;
 	}
 }

@@ -2,7 +2,7 @@
 
 Ward is a single repository with two deliverables: the Fabric mod (`src/`,
 released to Modrinth) and the Python tooling (`packages/`, released to PyPI).
-Releases are fully automated from the versions committed to the tree — see
+Releases are fully automated from the versions committed to the tree, see
 [Releases and versioning](#releases-and-versioning).
 
 ## Development setup
@@ -32,9 +32,10 @@ Dev tasks (run with `just <task>`; `just --list` shows everything):
 
 `just verify` builds the mod, installs a real Fabric server through the
 mcward library, starts it in daemon mode, and tests the fixture packs from
-`tests/packs/` (`ward`, the test pack, and `broken`, an intentionally
-invalid one) over the bridge — the same code paths as `mcward test`. The
-aggregated results are compared against `tests/expected.toml`.
+`tests/packs/` (`ward`, the test pack, plus `broken` and `overlay`, two
+intentionally invalid ones) over the bridge, through the same code paths as
+`mcward test`. The aggregated results are compared against
+`tests/expected.toml`.
 
 If you add or change mod behavior, extend the fixture: add a test function
 under `tests/packs/ward/data/ward/test/` and its expected result in
@@ -45,9 +46,9 @@ all fail the suite.
 
 ```
 src/                  Fabric mod (Java)
-packages/mcward-core  Python library: environments, server lifecycle, the WardBridge protocol
-packages/mcward-cli   The mcward command-line interface
-packages/mcward-beet  The beet plugin and beet test command
+packages/mcward       The mcward library (its pyproject is the root one)
+packages/mcward-cli   The mcward command-line interface, installed by mcward[cli]
+packages/mcward-beet  The beet plugin and beet test command, installed by mcward[beet]
 tools/                Dev and release tooling (run with uv run tools/<name>.py)
 tests/                Integration fixture packs and expected report
 docs/                 User documentation
@@ -56,58 +57,51 @@ docs/                 User documentation
 ## Code style
 
 Python follows ruff's defaults (`just lint`, `just format`). Java follows the
-Fabric conventions — tabs,
-same-line braces, no line-length limit — enforced by the root `checkstyle.xml`
-as part of every `just build`. `just format` handles the mechanical parts
-(import order, whitespace); layout fixes are guided by the checkstyle output.
+Fabric conventions (tabs, same-line braces, no line-length limit), enforced
+by the root `checkstyle.xml` as part of every `just build`. `just format`
+handles the mechanical parts (import order, whitespace); layout fixes are
+guided by the checkstyle output.
 
 ## Releases and versioning
 
 Releases are driven by the versions committed to the tree: bumping a version
-file *is* the release request. On every push, `tools/release.py` tags and
-publishes whatever version has no tag yet — nothing else decides. There are
+file is the release request. On every push, `tools/release.py` tags and
+publishes whatever version has no tag yet. Nothing else decides. There are
 two independent streams:
 
-- **Python packages** — the root `pyproject.toml` is the source of truth and
-  all `mcward*` packages derive their version from it at build time. Bump it
-  in your PR with `just bump python 1.2.0`; merging to `main` tags `v1.2.0`
-  and publishes every package to PyPI.
+- **Python packages**: `mcward`, `mcward-cli` and `mcward-beet` share the
+  version of the root `pyproject.toml` and pin each other to it exactly. Bump
+  it in your PR with `just bump python 1.2.0`, which also rewrites the pins;
+  merging to `main` tags `v1.2.0` and publishes the three to PyPI.
 
-- **The mod** — versioned by `gradle.properties`: `mod_version` plus the
+- **The mod**: versioned by `gradle.properties`, with `mod_version` plus the
   targeted `minecraft_version`, tagged fabric-api style with the full version
   (`v1.2.3+26.1.2`) and published to Modrinth. Bump with
   `just bump java 1.2.3` when the mod changes; a new `minecraft_version`
-  alone releases a *compatibility build* — same mod version, new build
-  metadata — so `1.2.3+26.1.2` and `1.2.3+26.2` carry the exact same
-  feature set. The mod releases from `main` and from maintenance branches.
+  alone releases a compatibility build (same mod version, new build
+  metadata), so `1.2.3+26.1.2` and `1.2.3+26.2` carry the exact same feature
+  set. The mod releases from `main` and from maintenance branches. When an
+  automated Minecraft bump does not build, check `loom_version` against
+  <https://fabricmc.net/develop>.
+
+The notes of a release list the commits since the previous tag of its stream
+that touched its files: `packages/` and `pyproject.toml` for Python, `src/` and
+the Gradle files for the mod. A change to both shows in both.
+
+The bridge protocol between the CLI and the mod stays at 1. Every published mod
+rejects another number, and an old Minecraft version may never get a newer mod,
+so a bump would cut the CLI off from it. The protocol only grows instead: never
+remove or rename an event or a field, and never change what one means. A mod
+names what it can do in the `features` of its status. The CLI never needs a
+feature for a plain run, and fails with a clear error only when an option needs
+one the mod lacks.
 
 Follow semver when picking a version: new functionality bumps minor,
 bugfixes bump patch, breaking changes bump major.
-
-Release PRs can also be opened from the Actions UI: the *release-pr*
-workflow runs the bump, opens the PR, and auto-merges it once CI is green —
-merging releases.
-
-Release notes are generated by GitHub from the pull requests merged since
-the previous release (and reused as the Modrinth changelog) — give your PRs
-titles that read well to users.
 
 ## Pull requests
 
 - CI must be green: it runs the Java build, `just check`, packaging checks and
   the full integration suite on every push and PR.
 - If the PR should ship, include the version bump; if it should wait for a
-  batch, leave the version untouched — it releases with the next bump.
-
-## Minecraft version support
-
-`main` targets the newest supported Minecraft line; older lines live on
-maintenance branches named after the line (`26.1`, `26.2`, ...). When a new
-Minecraft version comes out — snapshots included — the *watch* workflow
-hands it to *release-pr*, which retargets the toolchain (minecraft, loader,
-fabric-api) and opens a PR. CI gates it: a working Ward auto-merges and
-releases the compatibility build (snapshots publish as beta); a broken one
-stays open and red for a maintainer. When a merge moves `main` to a new
-line, the *maintenance* workflow snapshots the old line into its branch —
-pointing at the last commit that still targeted it — and `main` moves on;
-maintenance branches are updated manually from then on.
+  batch, leave the version untouched and it releases with the next bump.

@@ -3,14 +3,24 @@
   "package": "dev.mcbookshelf.ward.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "EntitySelectorMixin",
-    "GameTestHelperMixin",
+    "BuildContextsMixin",
+    "CommandFunctionMixin",
+    "ContextChainMixin",
+    "GameTestRunnerListenerMixin",
     "GameTestRunnerMixin",
     "IOWorkerMixin",
+    "KeyDispatchCodecMixin",
+    "LootDataTypeMixin",
+    "LootPoolEntryContainerMixin",
+    "LootTableMixin",
+    "MacroFunctionMixin",
     "MappedRegistryMixin",
     "PackMixin",
+    "PendingRegistrationMixin",
+    "PlayerAdvancementsMixin",
     "PlayerListMixin",
     "PlayerMixin",
+    "RegistryLoadTaskMixin",
     "ReloadableServerRegistriesMixin",
     "ReloadableServerResourcesMixin",
     "SavedDataStorageMixin",
@@ -19,6 +29,9 @@
     "ServerPlayerMixin",
     "SimpleJsonResourceReloadListenerMixin",
     "TagLoaderMixin",
+    "TranslatableContentsMixin"
+  ],
+  "server": [
     "server.MainMixin"
   ],
   "injectors": {
@@ -26,5 +39,5 @@
   },
   "overwrites": {
     "requireAnnotations": true
-	}
+  }
 }

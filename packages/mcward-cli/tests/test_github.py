@@ -12,6 +12,7 @@ from mcward._protocol import (
     Diagnostic,
     StreamError,
     TestFailed as Failed,
+    TestLog as Log,
     TestsStarted as Started,
 )
 from mcward._runner import TestSession as Session
@@ -73,6 +74,29 @@ class TestFailedTests:
             "file=my_pack/data/ward/test/chest/fill.mcfunction,line=4"
             "::Expected a chest (line 4, tick 12)"
         )
+
+    def test_case_is_annotated_on_the_file_of_its_function(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        pack = make_pack(tmp_path, "data/ward/test/double.mcfunction")
+
+        session = Session([V1])
+        start_run(session, V1)
+        failed = Failed(
+            "ward:double {n:2}",
+            time=5,
+            error="found 5",
+            required=True,
+            line=3,
+            tick=0,
+            function="ward:double",
+        )
+        session._dispatch(V1, failed)
+
+        [command] = annotations(session, pack_resolver([pack]))
+        assert "title=ward%3Adouble {n%3A2} failed on 26.1.2," in command
+        assert "file=my_pack/data/ward/test/double.mcfunction,line=3" in command
 
     def test_no_file_when_test_is_not_in_workspace(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -137,6 +161,16 @@ class TestFailedTests:
 
         [command] = annotations(session, pack_resolver([]))
         assert command.endswith("::first%0Asecond")
+
+    def test_logs_follow_the_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(tmp_path)
+        session = Session([V1])
+        start_run(session, V1)
+        session._dispatch(V1, Log("ward:logged", message="hello", line=2, tick=3))
+        fail_test(session, V1, "ward:logged", "boom", line=4, tick=5)
+
+        [command] = annotations(session, pack_resolver([]))
+        assert command.endswith("::boom (line 4, tick 5)%0Alog: hello (line 2, tick 3)")
 
     def test_pack_outside_cwd_but_inside_workspace(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -249,3 +283,17 @@ class TestAborted:
 
         [command] = annotations(session, pack_resolver([]))
         assert command == "::error title=Ward aborted on 26.1.2::connection lost"
+
+    def test_failure_next_to_an_aborted_version(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A test that failed on one version is annotated when the other never reported."""
+        monkeypatch.chdir(tmp_path)
+        session = Session([V1, V2])
+        start_run(session, V1)
+        fail_test(session, V1, "ward:one", "boom")
+        session._dispatch(V2, StreamError("connection lost"))
+
+        aborted, failed = annotations(session, pack_resolver([]))
+        assert aborted == "::error title=Ward aborted on 26.1.1::connection lost"
+        assert failed == "::error title=ward%3Aone failed on 26.1.2::boom"

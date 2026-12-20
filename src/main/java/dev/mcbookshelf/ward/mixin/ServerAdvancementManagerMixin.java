@@ -7,10 +7,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 import net.minecraft.server.ServerAdvancementManager;
-import net.minecraft.util.ProblemReporter;
 
-import dev.mcbookshelf.ward.report.Diagnostic;
-import dev.mcbookshelf.ward.report.ReportManager;
+import dev.mcbookshelf.ward.Reporter;
 
 @Mixin(ServerAdvancementManager.class)
 public class ServerAdvancementManagerMixin {
@@ -22,7 +20,6 @@ public class ServerAdvancementManagerMixin {
 			Object report,
 			Operation<Void> original) {
 		original.call(logger, message, id, report);
-		String error = ((ProblemReporter.Collector) report).getReport();
-		ReportManager.report(Diagnostic.warn("minecraft:advancement", id.toString(), error));
+		Reporter.loadWarning("minecraft:advancement", id.toString(), report.toString());
 	}
 }

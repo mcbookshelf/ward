@@ -1,5 +1,3 @@
-"""Install and clean commands - version management."""
-
 import rich_click as click
 
 from mcward import RunningEnvironment, UninstalledEnvironment

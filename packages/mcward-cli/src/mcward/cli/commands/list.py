@@ -1,10 +1,8 @@
-"""List command - show available and installed versions."""
-
 import rich_click as click
 
 from mcward import Version
 
-from ..environments import curate_versions, manager
+from ..environments import curate_versions, manager, version_labels
 from ..ui import console
 
 
@@ -21,7 +19,6 @@ def list_versions(ctx: click.Context, remote: bool) -> None:
 
 
 def _print_installed(installed: list[Version], command_path: str) -> None:
-    """Print the locally installed versions."""
     console.print("\n[bold]Installed Versions[/]:")
     if not installed:
         console.print("  [dim]No versions installed[/dim]")
@@ -45,7 +42,7 @@ def _print_remote(installed: list[Version], available: list[Version]) -> None:
         if version.name not in available_names:
             _print_version(version, color="yellow")
 
-    labels = _version_labels(curated)
+    labels = version_labels(curated)
     for version in curated[:10]:
         color, marker = ("green", "✓") if version.name in installed_names else ("blue", "○")
         _print_version(version, marker, color, labels.get(version, ""))
@@ -55,22 +52,11 @@ def _print_remote(installed: list[Version], available: list[Version]) -> None:
     )
 
 
-def _version_labels(curated: list[Version]) -> dict[Version, str]:
-    """Label the newest release as latest and the newest snapshot as snapshot."""
-    labels = {}
-    if latest := max((v for v in curated if not v.is_snapshot), default=None):
-        labels[latest] = "latest"
-    if snapshot := max((v for v in curated if v.is_snapshot), default=None):
-        labels[snapshot] = "snapshot"
-    return labels
-
-
 def _print_version(
     version: Version,
     marker: str = "✓",
     color: str = "green",
     label: str = "",
 ) -> None:
-    """Print a version entry to the console."""
     label = f" [dim]({label})[/]" if label else ""
     console.print(f"  [bold {color}]{marker}[/] {version.name}{label}", highlight=False)

@@ -1,13 +1,11 @@
 package dev.mcbookshelf.ward.commands.assertions;
 
-import java.util.function.Predicate;
-
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.Dynamic3CommandExceptionType;
-import it.unimi.dsi.fastutil.ints.IntList;
 
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -15,118 +13,47 @@ import net.minecraft.commands.arguments.SlotsArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.item.ItemPredicateArgument;
 import net.minecraft.commands.arguments.selector.EntitySelector;
-import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.Container;
-import net.minecraft.world.entity.SlotAccess;
-import net.minecraft.world.entity.SlotProvider;
-import net.minecraft.world.inventory.SlotRange;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.server.commands.ExecuteCommand;
 
-import dev.mcbookshelf.ward.TestExecutor;
+import dev.mcbookshelf.ward.Messages;
+import dev.mcbookshelf.ward.test.AssertResult;
 
-/**
- * Asserts that items matching a predicate exist in entity inventory or block container slots.
- */
 class ItemsAssertion implements Assertion {
-	private static final Dynamic3CommandExceptionType ERROR_SOURCE_NOT_A_CONTAINER = new Dynamic3CommandExceptionType(
-			(x, y, z) -> Component.translatableEscape("commands.item.source.not_a_container", x, y, z));
-
 	@Override
-	public void attach(LiteralArgumentBuilder<CommandSourceStack> root, Context context) {
+	public void attach(
+			LiteralArgumentBuilder<CommandSourceStack> root,
+			CommandDispatcher<CommandSourceStack> dispatcher,
+			CommandBuildContext context,
+			Mode mode) {
 		root.then(Commands.literal("items")
 				.then(Commands.literal("entity").then(Commands.argument("entities", EntityArgument.entities())
 						.then(Commands.argument("slots", SlotsArgument.slots())
-								.then(Commands.argument("predicate", ItemPredicateArgument.itemPredicate(context.buildContext()))
-										.executes(ctx -> assertItemsEntity(ctx, context))))))
+								.then(Commands.argument("predicate", ItemPredicateArgument.itemPredicate(context))
+										.executes(ctx -> mode.check(ctx, ItemsAssertion::countForEntity))))))
 				.then(Commands.literal("block").then(Commands.argument("pos", BlockPosArgument.blockPos())
 						.then(Commands.argument("slots", SlotsArgument.slots())
-								.then(Commands.argument("predicate", ItemPredicateArgument.itemPredicate(context.buildContext()))
-										.executes(ctx -> assertItemsBlock(ctx, context)))))));
+								.then(Commands.argument("predicate", ItemPredicateArgument.itemPredicate(context))
+										.executes(ctx -> mode.check(ctx, ItemsAssertion::countForBlock)))))));
 	}
 
-	private static int assertItemsEntity(CommandContext<CommandSourceStack> context, Context assertion) throws CommandSyntaxException {
-		EntitySelector selector = context.getArgument("entities", EntitySelector.class);
-		SlotRange slots = SlotsArgument.getSlots(context, "slots");
-		Predicate<ItemStack> predicate = ItemPredicateArgument.getItemPredicate(context, "predicate");
-
-		return assertion.apply(() -> {
-			int count = countItems(selector.findEntities(context.getSource()), slots, predicate);
-
-			return new TestExecutor.AssertResult(count, negated -> {
-				String key = Assertions.getTranslationKey("items", negated);
-				String input = Assertions.getRawArgument(context, "predicate");
-				return Component.translatable(key, input, count);
-			});
-		});
+	private static AssertResult countForBlock(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		return result(context, ExecuteCommand.countItems(
+				context.getSource(),
+				BlockPosArgument.getLoadedBlockPos(context, "pos"),
+				SlotsArgument.getSlots(context, "slots"),
+				ItemPredicateArgument.getItemPredicate(context, "predicate")));
 	}
 
-	private static int assertItemsBlock(CommandContext<CommandSourceStack> context, Context assertion) throws CommandSyntaxException {
-		SlotRange slots = SlotsArgument.getSlots(context, "slots");
-		Predicate<ItemStack> predicate = ItemPredicateArgument.getItemPredicate(context, "predicate");
-
-		return assertion.apply(() -> {
-			BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
-			int count = countItems(context.getSource(), pos, slots, predicate);
-
-			return new TestExecutor.AssertResult(count, negated -> {
-				String key = Assertions.getTranslationKey("items", negated);
-				String input = Assertions.getRawArgument(context, "predicate");
-				return Component.translatable(key, input, count);
-			});
-		});
+	private static AssertResult countForEntity(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		return result(context, ExecuteCommand.countItems(
+				context.getArgument("entities", EntitySelector.class).findEntities(context.getSource()),
+				SlotsArgument.getSlots(context, "slots"),
+				ItemPredicateArgument.getItemPredicate(context, "predicate")));
 	}
 
-	/**
-	 * Counts total items matching a predicate across entity inventory slots.
-	 */
-	private static int countItems(Iterable<? extends SlotProvider> sources, SlotRange slotRange, Predicate<ItemStack> predicate) {
-		int count = 0;
-
-		for (SlotProvider slotProvider : sources) {
-			IntList slots = slotRange.slots();
-
-			for (int i = 0; i < slots.size(); i++) {
-				int slotId = slots.getInt(i);
-				SlotAccess slot = slotProvider.getSlot(slotId);
-
-				if (slot != null) {
-					ItemStack contents = slot.get();
-
-					if (predicate.test(contents)) {
-						count += contents.getCount();
-					}
-				}
-			}
-		}
-
-		return count;
-	}
-
-	/**
-	 * Counts total items matching a predicate in block container slots.
-	 */
-	private static int countItems(CommandSourceStack source, BlockPos pos, SlotRange slotRange, Predicate<ItemStack> predicate) throws CommandSyntaxException {
-		if (source.getLevel().getBlockEntity(pos) instanceof Container container) {
-			int count = 0;
-			int size = container.getContainerSize();
-			IntList slots = slotRange.slots();
-
-			for (int i = 0; i < slots.size(); ++i) {
-				int slot = slots.getInt(i);
-
-				if (slot >= 0 && slot < size) {
-					ItemStack itemStack = container.getItem(slot);
-
-					if (predicate.test(itemStack)) {
-						count += itemStack.getCount();
-					}
-				}
-			}
-
-			return count;
-		} else {
-			throw ERROR_SOURCE_NOT_A_CONTAINER.create(pos.getX(), pos.getY(), pos.getZ());
-		}
+	private static AssertResult result(CommandContext<CommandSourceStack> context, int count) {
+		return AssertResult.of(count, negated -> Messages.translatable(
+				negated ? "ward.assert.not_items" : "ward.assert.items",
+				Assertion.getRawArgument(context, "predicate"), count));
 	}
 }

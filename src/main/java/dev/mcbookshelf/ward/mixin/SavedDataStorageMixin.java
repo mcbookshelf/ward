@@ -11,17 +11,12 @@ import net.minecraft.world.level.storage.SavedDataStorage;
 
 import dev.mcbookshelf.ward.Ward;
 
-/**
- * Drops every saved-data write (scoreboard, chunk tickets, raids, world border, ...) in daemon
- * mode: daemon worlds only live in memory. Every save path — {@code saveAndJoin} and {@code close}
- * included — funnels through this method.
- */
 @Mixin(SavedDataStorage.class)
 public class SavedDataStorageMixin {
 	@Inject(method = "scheduleSave", at = @At("HEAD"), cancellable = true)
-	private void skipSave(CallbackInfoReturnable<CompletableFuture<?>> cir) {
-		if (Ward.ENABLED) {
-			cir.setReturnValue(CompletableFuture.completedFuture(null));
+	private void skipSave(CallbackInfoReturnable<CompletableFuture<?>> info) {
+		if (Ward.DAEMON) {
+			info.setReturnValue(CompletableFuture.completedFuture(null));
 		}
 	}
 }

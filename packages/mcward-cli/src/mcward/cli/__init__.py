@@ -4,7 +4,7 @@ import sys
 
 import rich_click as click
 
-from .commands import clean, install, list_versions, start, status, stop, test
+from .commands import bench, clean, install, list_versions, start, status, stop, test
 from .ui import console
 
 click.rich_click.TEXT_MARKUP = "rich"
@@ -15,18 +15,12 @@ class DefaultCommandGroup(click.RichGroup):
     """Click group that routes to the test command by default."""
 
     def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
-        """Parse args, routing to the test command if no subcommand is specified."""
         if not args or self._is_test_invocation(args[0]):
             return super().parse_args(ctx, ["test"] + args)
         return super().parse_args(ctx, args)
 
     def _is_test_invocation(self, arg: str) -> bool:
-        """Check whether the first arg is meant for test rather than a subcommand.
-
-        Only selectors (namespaced ids, wildcards) and options default to test;
-        a bare word that matches no command is left to click so typos produce
-        "No such command" instead of silently running zero tests.
-        """
+        """Whether the first argument is meant for test rather than a subcommand."""
         if arg in self.commands or arg in ("-h", "--help"):
             return False
         return arg.startswith("-") or ":" in arg or "*" in arg
@@ -39,9 +33,9 @@ class DefaultCommandGroup(click.RichGroup):
 )
 def cli() -> None:
     """Ward, testing framework for Minecraft datapacks."""
-    pass
 
 
+cli.add_command(bench)
 cli.add_command(clean)
 cli.add_command(install)
 cli.add_command(list_versions)
@@ -52,10 +46,8 @@ cli.add_command(test)
 
 
 def main() -> None:
-    """Entry point for the CLI."""
     try:
-        # Click's Windows glob pre-expansion would resolve -p patterns before
-        # discover_datapacks gets them; patterns are resolved by ward itself
+        # discover_datapacks expands -p globs itself; Click's Windows expansion would eat them
         cli(windows_expand_args=False)
     except KeyboardInterrupt:
         console.print("\n[yellow]Interrupted[/yellow]")

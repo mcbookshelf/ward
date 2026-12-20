@@ -1,54 +1,37 @@
 package dev.mcbookshelf.ward.commands.assertions;
 
-import java.util.Optional;
-
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ResourceOrIdArgument;
 import net.minecraft.core.Holder;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.storage.loot.LootContext;
-import net.minecraft.world.level.storage.loot.LootParams;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.server.commands.ExecuteCommand;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
-import net.minecraft.world.phys.Vec3;
 
-import dev.mcbookshelf.ward.TestExecutor;
+import dev.mcbookshelf.ward.Messages;
+import dev.mcbookshelf.ward.test.AssertResult;
 
-/**
- * Asserts that a loot predicate passes when evaluated with the command context.
- */
 class PredicateAssertion implements Assertion {
 	@Override
-	public void attach(LiteralArgumentBuilder<CommandSourceStack> root, Context context) {
+	public void attach(
+			LiteralArgumentBuilder<CommandSourceStack> root,
+			CommandDispatcher<CommandSourceStack> dispatcher,
+			CommandBuildContext context,
+			Mode mode) {
 		root.then(Commands.literal("predicate")
-				.then(Commands.argument("predicate", ResourceOrIdArgument.lootPredicate(context.buildContext()))
-						.executes(ctx -> assertPredicate(ctx, context))));
+				.then(Commands.argument("predicate", ResourceOrIdArgument.lootPredicate(context))
+						.executes(ctx -> mode.check(ctx, PredicateAssertion::check))));
 	}
 
-	private static int assertPredicate(CommandContext<CommandSourceStack> context, Context assertion) throws CommandSyntaxException {
-		ServerLevel level = context.getSource().getLevel();
-		Entity entity = context.getSource().getEntity();
-		Vec3 pos = context.getSource().getPosition();
+	private static AssertResult check(CommandContext<CommandSourceStack> context) {
+		Holder<LootItemCondition> predicate = ResourceOrIdArgument.getLootPredicate(context, "predicate");
 
-		return assertion.apply(() -> {
-			Holder<LootItemCondition> predicate = ResourceOrIdArgument.getLootPredicate(context, "predicate");
-			LootParams lootParams = new LootParams.Builder(level).withOptionalParameter(LootContextParams.THIS_ENTITY, entity)
-					.withParameter(LootContextParams.ORIGIN, pos).create(LootContextParamSets.COMMAND);
-			LootContext lootContext = new LootContext.Builder(lootParams).create(Optional.empty());
-			lootContext.pushVisitedElement(LootContext.createVisitedEntry(predicate.value()));
-
-			return new TestExecutor.AssertResult(predicate.value().test(lootContext) ? 1 : 0, negated -> {
-				String key = Assertions.getTranslationKey("predicate", negated);
-				return Component.translatable(key, predicate.getRegisteredName());
-			});
-		});
+		return AssertResult.of(ExecuteCommand.checkCustomPredicate(context.getSource(), predicate), negated -> Messages.translatable(
+				negated ? "ward.assert.not_predicate" : "ward.assert.predicate",
+				Assertion.getRawArgument(context, "predicate")));
 	}
 }
