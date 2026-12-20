@@ -1,40 +1,72 @@
 # Test directives
 
-Directives configure how a test runs. They are comments of the form
-`# @directive value` inside the test's `.mcfunction` file — conventionally at
-the top, though any comment line in the file is scanned:
+Directives set how a test runs. Write them as comments at the top of the test
+file, before the first command:
 
 ```mcfunction
-# @timeout 200
-# @environment ward:nether
-# @dummy 8 1 8
+# @max_ticks 200
+# @dimension minecraft:the_nether
+# @environment ward:no_ticks
+# @dummy ~ ~ ~
 
 say running as a dummy in the nether
 ```
 
-Test files are parsed strictly when the pack loads: an unknown directive, an
-invalid value, or an unparseable command makes the whole file fail to load,
-and the test is reported as a load error instead of silently running without
-it.
+A typo in a directive, or a command that does not parse, fails the whole file
+when the pack loads. After the first command, a comment is never read as a
+directive, whatever it starts with.
 
 ## Reference
 
 | Directive | Value | Default | Effect |
 | --- | --- | --- | --- |
-| `@timeout` | positive int (ticks) | `100` | Maximum test duration; the test fails when it is reached |
-| `@optional` | `true`/`false` (bare = `true`) | `false` | A failure is reported but does not fail the test run |
-| `@template` | structure id | `minecraft:empty` | Structure template placed as the test area |
-| `@environment` | test environment id | `minecraft:default` | [Test environment](environments.md) the test runs in |
-| `@skyaccess` | `true`/`false` (bare = `true`) | `false` | Keeps the space above the structure clear of the test barrier ceiling |
-| `@dummy` | position (bare = `~ ~ ~`) | none | Spawns a [dummy](dummies.md) and makes it the test's executor |
+| `@max_ticks` | ticks | `100` | How long the test may run before it fails. Alias: `@timeout` |
+| `@setup_ticks` | ticks | `0` | Ticks the environment runs before the test starts |
+| `@optional` | `true`/`false` | `false` | A failure is reported but does not fail the run |
+| `@template` | structure id | `minecraft:empty` | Template placed as the [test area](world.md#test-areas). Alias: `@structure` |
+| `@environment` | environment id | `minecraft:default` | [Test environment](environments.md) the test runs in |
+| `@dimension` | dimension id | `minecraft:overworld` | Dimension the test runs in |
+| `@rotation` | `-90`, `0`, `90`, `180` | `0` | Rotation of the test area |
+| `@max_attempts` | count | `1` | How many times a flaky test may run before it fails |
+| `@required_successes` | count | `1` | Passing runs needed, together with `@max_attempts` |
+| `@padding` | `0` to `128` | `0` | Empty space around the test area |
+| `@skyaccess` | `true`/`false` | `false` | Keeps the sky above the test area open. Alias: `@sky_access` |
+| `@dummy` | position | none | Spawns a [dummy](dummies.md) and runs the test as it |
+| `@cases` | list of compounds | none | Runs the test once for each [case](#cases) |
 
-Notes:
+Boolean directives can be bare: `# @optional` means `true`.
+`# @dummy` without a position spawns at `~ ~ ~`.
+Names ignore case, and a directive written twice keeps its last value.
+`@dimension` applies to the runs of the Ward CLI. With `/test` on a standard server,
+this Minecraft version runs every test in the dimension of the command.
 
-- **`@timeout`** counts in game ticks (20 per second). A pending `/await`
-  fails with its descriptive message on the last tick before the timeout.
-- **`@template`** — with the default empty template the test area is a plain
-  platform; point it to a structure to run the test inside a prebuilt scene.
-  Coordinates in test commands are relative to the structure origin.
-- **`@dummy`** — the spawned dummy becomes `@s` for every command in the test,
-  so `assert data entity @s ...`, `dummy @s jump`, etc. work directly. The
-  position is relative to the structure origin.
+## Cases
+
+`@cases` runs the test once for each compound of arguments. Use the arguments
+in macro lines, as in a function:
+
+```mcfunction
+# @cases [{value: 2, double: 4}, {value: 5, double: 10}]
+
+$scoreboard players set #n mypack.math $(value)
+function mypack:double
+$assert score #n mypack.math matches $(double)
+```
+
+Each case is a test of its own, named after its arguments:
+
+```text
+mypack:double {double:4,value:2}
+mypack:double {double:10,value:5}
+```
+
+The cases share the other directives of the file. `mcward test mypack:double`
+runs all of them, and `mcward test mypack:double/2` only the second. A long
+list can go over several lines, with a `\` at the end of each:
+
+```mcfunction
+# @cases [ \
+  {value: 2, double: 4}, \
+  {value: 5, double: 10} \
+]
+```

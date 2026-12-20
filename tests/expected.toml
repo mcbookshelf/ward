@@ -1,169 +1,265 @@
-# Expected outcome of the integration fixture run, compared against the
-# aggregated bridge session by scripts/verify.py.
-#
-# tests: every game test in the fixture must appear with this exact result;
-#        "message" must be a substring of the failure/skip message.
-# diagnostics: each entry must match at least one reported load diagnostic
-#        (substring match on its kind/id).
+# Expected outcome of the integration fixture run, checked by tools/verify.py
 
-[tests."ward:assert_block"]
-result = "passed"
+passed = [
+  "ward:world_flat",
+  "ward:world_still",
+  "ward:assert_block",
+  "ward:assert_blocks",
+  "ward:assert_entity",
+  "ward:assert_data",
+  "ward:assert_score",
+  "ward:assert_items",
+  "ward:assert_predicate",
+  "ward:assert_biome",
+  "ward:assert_run",
+  "ward:assert_loaded",
+  "ward:assert_stopwatch",
+  "ward:chat_server",
+  "ward:chat_delayed",
+  "ward:chat_broadcast",
+  "ward:chat_isolation_sender",
+  "ward:chat_isolation_reader",
+  "ward:chat_players",
+  "ward:assert_function_tag",
+  "ward:succeed_chain",
+  "ward:await_entity",
+  "ward:await_delay",
+  "ward:await_limit",
+  "ward:await_run",
+  "ward:await_function",
+  "ward:await_nested",
+  "ward:await_error",
+  "ward:await_score",
+  "ward:execute_modifiers",
+  "ward:succeed_early",
+  "ward:dummy_actions",
+  "ward:dummy_lifecycle",
+  "ward:dummy_respawn",
+  "ward:dummy_immediate_respawn",
+  "ward:dummy_respawn_await_run",
+  "ward:dummy_respawn_place",
+  "ward:dummy_torch",
+  "ward:dummy_input",
+  "ward:coverage_modifier",
+  "ward:environment_game_rules",
+  "ward:environment_lively",
+  "ward:environment_missing_function",
+  "ward:dummy_ghost",
+  "ward:dummy_dimension",
+  "ward:dummy_rotation",
+  "ward:dummy_items",
+  "ward:dummy_world",
+  "ward:dummy_numbered",
+  "ward:dummy_leftover_first",
+  "ward:dummy_leftover_second",
+  "ward:dummy_reward_place",
+  "ward:dummy_reward_place_stack",
+  "ward:dummy_reward_mine",
+  "ward:environment_directive",
+  "ward:dimension_nether",
+  "ward:dimension_end",
+  "ward:dimension_custom",
+  "ward:max_ticks_alias",
+  "ward:directives_combined",
+  "ward:directive_values",
+  "ward:directive_header",
+  "ward:nested/inside",
+  "ward:line_continuation",
+  "ward:empty",
+  "ward:template_empty_3x3x3",
+  "ward:template_empty_5x5x5",
+  "ward:template_empty_9x9x9",
+  "ward:flaky_retry",
+  "ward:flaky_successes",
+  "ward:tick_freeze",
+  "ward:use_block_advancement",
+  "ward:use_entity_advancement",
+  "ward:forceload_during",
+  "ward:forceload_kept",
+  "ward:coverage_branches",
+  "ward:coverage_conditions",
+  "ward:coverage_overlay",
+  "ward:log_messages",
+  "ward:log_retry",
+  "ward:cases {double:4,value:2}",
+  "ward:cases {double:10,value:5}",
+  "ward:cases_expected {n:1}",
+]
 
-[tests."ward:assert_entity"]
-result = "passed"
+# Never in any report: excluded by tests/ward.toml, muted by @coverage off
+absent = ["ward:coverage/excluded", "ward:coverage/muted"]
 
-[tests."ward:assert_data"]
-result = "passed"
+[failed]
+"ward:fail_expected" = "ward intentional failure"
+"ward:assert_fail_expected" = "Expected block"
+"ward:timeout_expected" = { message = "Await timed out: Expected entity matching", line = 2, tick = 40 }
+"ward:errored_expected" = "Unknown scoreboard objective"
+"ward:error_order" = "first failure"
+"ward:flaky_exhausted" = "flaky ran out of attempts"
+"ward:errored_function" = "Unknown function ward:helper/missing"
+"ward:negated_count_expected" = "found 1"
+"ward:chat_sample_expected" = '2 earlier, then "chat sample 3"'
+"ward:cases_expected {n:2}" = { message = "found 2", line = 5, tick = 0 }
+"ward:deadline_expected" = { message = "at the deadline", line = 4, tick = 20 }
+"ward:predicate_inline_expected" = "random_chance"
+"ward:result_none_expected" = "the command did not run"
+"ward:run_error_expected" = "Expected command to succeed: No entity was found"
+"ward:chain_limit_expected" = "limit of 5 commands"
+"ward:instance_timeout_expected" = "Exceeded 20 tick limit"
+"ward:await_error_expected" = "Unknown scoreboard objective"
+"ward:data_mismatch_expected" = "found {value:0b} at path.to.test"
+"ward:data_missing_expected" = "found {test:{value:0b}} at path.to"
 
-[tests."ward:assert_score"]
-result = "passed"
+[skipped]
+"ward:optional_expected" = "Fail command invoked"
 
-[tests."ward:assert_items"]
-result = "passed"
+# What each test logged, in order. A component that fails to resolve logs its error
+[logs]
+"ward:log_messages" = [
+  { message = "plain text", line = 3, tick = 0 },
+  { message = "7", line = 4, tick = 0 },
+  { message = "Only one entity is allowed, but the provided selector allows more than one", line = 8, tick = 0 },
+  { message = "after await", line = 11, tick = 2 },
+]
+"ward:log_retry" = [{ message = "3", line = 4, tick = 0 }]
 
-[tests."ward:assert_predicate"]
-result = "passed"
+# Line categories per function: executed (dispatched), guarded (reached but the
+# fork or condition never passed) and unreached
+[coverage."ward:coverage/target"]
+executed = [2, 3, 4, 7, 8, 9]
+guarded = [5, 6]
+unreached = [10]
 
-# Coverage fixtures: exercise the instrumented function, condition and loot paths
-[tests."ward:coverage_branches"]
-result = "passed"
+[coverage."ward:coverage/check"]
+executed = [1]
 
-[tests."ward:coverage_conditions"]
-result = "passed"
+[coverage."ward:coverage/macro"]
+executed = [1]
 
-[tests."ward:assert_biome"]
-result = "passed"
+[coverage."ward:coverage/unused"]
+executed = []
+unreached = [1]
 
-[tests."ward:await_entity"]
-result = "passed"
+# The lines of the overlay the server loaded, not of the root file it replaces
+[coverage."ward:coverage/overlaid"]
+executed = [2, 4]
+guarded = [3]
+unreached = []
 
-[tests."ward:await_delay"]
-result = "passed"
+# Marker-excluded lines (4 and 6) drop out even though they ran
+[coverage."ward:coverage/markers"]
+executed = [2]
+guarded = []
+unreached = []
 
-# A 100 tick await fits the default 100 tick timeout exactly
-[tests."ward:await_limit"]
-result = "passed"
+# Outcome counts per condition node: [times_true, times_false]. The gated
+# predicate short-circuits its second term; blocked only ever tests false
+[conditions."ward:coverage/gated"]
+"" = [1, 0]
+"terms[0]" = [1, 0]
+"terms[1]" = [0, 0]
 
-# The run / result / function conditions across assert, await and not
-[tests."ward:assert_run"]
-result = "passed"
+[conditions."ward:coverage/blocked"]
+"" = [0, 1]
 
-[tests."ward:await_run"]
-result = "passed"
+# The condition of an enchantment effect. Nothing attacks, so it is never evaluated.
+# In audit mode the enchantment is also encoded for a client, which takes the condition back out of its delegate
+[conditions."ward:coverage/conditional"]
+"effects.minecraft:damage[0].requirements" = [0, 0]
 
-# Assert and await compose with /execute modifiers
-[tests."ward:execute_modifiers"]
-result = "passed"
+[conditions."ward:coverage/unused"]
+"" = [0, 0]
+"term" = [0, 0]
 
-[tests."ward:await_score"]
-result = "passed"
+# The emerald entry is reached on every roll but its zero-chance condition
+# always fails, so the entry stays blocked
+[conditions."ward:coverage/drops"]
+"pools[0].entries[1].conditions[0]" = [0, 1]
 
-[tests."ward:succeed_early"]
-result = "passed"
+# Block runs as [reached, ran]: rolling the table counts the table itself, its
+# entries, and the number provider and slot source it pulls in; using a lever
+# and feeding a cow fire their advancement criteria
+[runs."ward:coverage/drops"]
+"" = [1, 1]
+"pools[0].entries[0]" = [1, 1]
+"pools[0].entries[1]" = [1, 0]
+"pools[0].rolls" = [1, 1]
+"pools[1].entries[0]" = [1, 1]
+"pools[1].entries[0].slot_source" = [1, 1]
 
-[tests."ward:dummy_actions"]
-result = "passed"
+# An item modifier is one loot function: applying it once runs it once
+[runs."ward:coverage/double"]
+"" = [1, 1]
 
-[tests."ward:dummy_lifecycle"]
-result = "passed"
+# Nothing references this one: its universe still reports, all zero. The
+# entry node is dropped by a tests/ward.toml node pattern
+[runs."ward:coverage/untouched"]
+"" = [0, 0]
 
-[tests."ward:dummy_items"]
-result = "passed"
+# One criterion grants per lever-flipping dummy; the impossible one never fires
+[runs."ward:coverage/partial"]
+"criteria.flipped" = [2, 2]
+"criteria.never" = [0, 0]
 
-[tests."ward:dummy_world"]
-result = "passed"
+# Two tests flip a lever with their own dummies, so the criterion grants twice
+[runs."ward:use_lever"]
+"criteria.use_lever" = [2, 2]
 
-[tests."ward:environment_directive"]
-result = "passed"
+[runs."ward:feed_cow"]
+"criteria.feed" = [1, 1]
 
-[tests."ward:fail_expected"]
-result = "failed"
-message = "ward intentional failure"
+# Load diagnostics by kind: the id, and a part of the message
+[diagnostics."minecraft:function"]
+"ward:broken" = "Unknown or incomplete command"
 
-[tests."ward:assert_fail_expected"]
-result = "failed"
-message = "Expected block"
+[diagnostics."minecraft:tags/function"]
+"ward:broken" = "Missing references: ward:this_function_does_not_exist"
 
-[tests."ward:timeout_expected"]
-result = "failed"
-message = "Expected entity matching"
+[diagnostics."minecraft:loot_table"]
+"ward:broken" = "malformed JSON"
+"ward:invalid" = "Not a json array"
+"ward:ref_missing" = "Missing element ward:this_table_does_not_exist"
 
-[tests."ward:optional_expected"]
-result = "skipped"
-message = "Fail command invoked"
+# A tag that names a missing element: the reference is dropped, or no client could join
+[diagnostics."minecraft:enchantment"]
+"ward:missing_in_tag" = "Referenced but not defined"
 
-# Unresolvable arguments fail the assert with the command error instead of
-# being silently swallowed by the engine (which would falsely pass the test)
-[tests."ward:errored_expected"]
-result = "failed"
-message = "Unknown scoreboard objective"
+[diagnostics."minecraft:test_environment"]
+"ward:missing_setup" = "Unknown function 'ward:helper/does_not_exist'"
 
-[tests."ward:error_order"]
-result = "failed"
-message = "first failure"
+[diagnostics."minecraft:advancement"]
+"ward:broken" = "requirements did not exactly match"
 
-[tests."ward:use_block_advancement"]
-result = "passed"
+[diagnostics."minecraft:worldgen/biome"]
+"ward:broken" = "No key features"
 
-# Same class of bug for entity interactions (player_interacted_with_entity)
-[tests."ward:use_entity_advancement"]
-result = "passed"
+[diagnostics."ward:test"]
+"ward:invalid_test" = "Unknown or incomplete command"
+"ward:invalid_environment" = "ward:does_not_exist"
+"ward:invalid_directive" = "Invalid directive @optional on line 1: Invalid boolean"
+"ward:invalid_dimension" = "Unknown dimension 'ward:does_not_exist'"
+"ward:invalid_macro" = "Macro line on line 1: the test has no @cases"
+"ward:invalid_cases" = "Value must be a list of compounds"
+"ward:invalid_case_argument" = "Case {n:1}: Macro line on line 2: No value for 'missing'"
+"ward:invalid_slash" = "preceding forwards slash"
+"ward:invalid_number" = "Invalid directive @timeout on line 1: Expected integer"
+"ward:invalid_rotation" = "Invalid directive @rotation on line 1: Rotation must be a multiple of 90 degrees"
+"ward:invalid_trailing" = "Invalid directive @max_ticks on line 1: Unexpected trailing input 'ticks'"
+"ward:invalid_successes" = "@required_successes is above @max_attempts"
+"ward:unknown_directive" = "Invalid directive @does_not_exist on line 1: Unknown directive"
 
-# The vanilla runner clears forced chunks between batches; load-time and
-# mid-run forceloads must survive until the run ends
-[tests."ward:forceload_during"]
-result = "passed"
+[diagnostics."pack.mcmeta"]
+"broken" = "malformed JSON"
+"overlay" = "not-a-range"
 
-[tests."ward:forceload_kept"]
-result = "passed"
-
-[[diagnostics]]
-type = "minecraft:function"
-id = "ward:broken"
-
-[[diagnostics]]
-type = "minecraft:tags/function"
-id = "ward:broken"
-
-# Malformed JSON (exception path)
-[[diagnostics]]
-type = "minecraft:loot_table"
-id = "ward:broken"
-
-# Valid JSON failing the codec (parse-error path)
-[[diagnostics]]
-type = "minecraft:loot_table"
-id = "ward:invalid"
-
-# Valid loot table referencing a missing sub-table (validation warning)
-[[diagnostics]]
-type = "minecraft:loot_table"
-id = "ward:ref_missing"
-
-# Requirements referencing an unknown criterion
-[[diagnostics]]
-type = "minecraft:advancement"
-id = "ward:broken"
-
-# Test file that fails to parse
-[[diagnostics]]
-type = "ward:test"
-id = "ward:invalid_test"
-
-# Test using an environment that does not exist
-[[diagnostics]]
-type = "ward:test"
-id = "ward:invalid_environment"
-
-# Broken test_environment/test_instance JSON cannot be covered here: the
-# packs deployed by a run stay in world/datapacks, and vanilla loads those
-# registries strictly at every server boot (fatal), so the next daemon
-# start would crash. Ward's tolerant path only covers the in-run reload.
-
-[[diagnostics]]
-type = "pack.mcmeta"
-id = "broken"
-
-[[diagnostics]]
-type = "pack.mcmeta"
-id = "overlay"
+# The run of tests/packs/world in the saved world of tests/world
+[world]
+passed = [
+  "world:block",
+  "world:container",
+  "world:entity",
+  "world:nether",
+  "world:packs",
+  "world:rules",
+  "world:saved_data",
+]

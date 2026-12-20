@@ -15,14 +15,18 @@ from mcward import (
 
 from ..datapacks import FileResolver, pack_resolver
 from ..ui import console
-from .live import describe_failure, render_header, render_session
+from .live import describe_failure, describe_log, render_header, render_session
 
 
 def run(
     datapacks: Sequence[Path],
     environments: Sequence[RunningEnvironment],
     selector: str = "*:*",
+    coverage: bool = False,
+    verbose: bool = False,
     resolve: FileResolver | None = None,
+    world: Path | None = None,
+    origin: tuple[int, int] | None = None,
 ) -> TestSession:
     """Run tests, printing the final results view and GitHub annotations."""
     versions = [env.version for env in environments]
@@ -30,8 +34,10 @@ def run(
     resolve = resolve or pack_resolver(datapacks)
 
     # Consume the stream without rendering; it always yields a starting frame
-    *_, session = run_tests(datapacks, environments, selector=selector)
-    console.print(render_session(session, resolve))
+    *_, session = run_tests(
+        datapacks, environments, selector=selector, coverage=coverage, world=world, origin=origin
+    )
+    console.print(render_session(session, resolve, verbose))
 
     for command in annotations(session, resolve):
         print(command, flush=True)
@@ -60,16 +66,20 @@ def annotations(session: TestSession, resolve: FileResolver) -> list[str]:
 def _annotate_test(result: TestResult, resolve: FileResolver) -> str:
     failed = result.status is TestStatus.FAILED
     versions = [
-        version for version in result.versions if result.outcomes[version].status is result.status
+        version
+        for version in result.versions
+        if (outcome := result.outcomes.get(version)) and outcome.status is result.status
     ]
     outcome = result.outcomes[versions[0]]
     word = "failed" if failed else "skipped"
     title = f"{result.name} {word} on {', '.join(v.name for v in versions)}"
 
-    file = resolve("test", result.name)
+    file = resolve("test", result.source)
     line = outcome.line if file else None
     level = "error" if failed else "warning"
-    return _command(level, title, describe_failure(outcome), file=file, line=line)
+    logs = [describe_log(log) for log in result.logs.get(versions[0], [])]
+    message = "\n".join([describe_failure(outcome), *logs])
+    return _command(level, title, message, file=file, line=line)
 
 
 def _annotate_diagnostic(

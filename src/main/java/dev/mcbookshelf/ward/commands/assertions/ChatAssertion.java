@@ -1,78 +1,71 @@
 package dev.mcbookshelf.ward.commands.assertions;
 
+import java.util.List;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.network.chat.Component;
 
-import dev.mcbookshelf.ward.TestExecutor;
+import dev.mcbookshelf.ward.Messages;
+import dev.mcbookshelf.ward.test.AssertResult;
+import dev.mcbookshelf.ward.test.TestExecutor;
 
-/**
- * Asserts that chat messages matching a pattern were received, optionally by specific players.
- */
 class ChatAssertion implements Assertion {
-	private static final DynamicCommandExceptionType ERROR_INVALID_PATTERN = new DynamicCommandExceptionType(
-			pattern -> Component.translatableEscape("ward.assert.invalid_pattern", pattern));
-
 	@Override
-	public void attach(LiteralArgumentBuilder<CommandSourceStack> root, Context context) {
+	public void attach(
+			LiteralArgumentBuilder<CommandSourceStack> root,
+			CommandDispatcher<CommandSourceStack> dispatcher,
+			CommandBuildContext context,
+			Mode mode) {
 		root.then(Commands.literal("chat")
 				.then(Commands.argument("pattern", StringArgumentType.string())
-						.executes(ctx -> assertChat(ctx, context))
+						.executes(ctx -> mode.check(ctx, attempt -> check(attempt, false)))
 						.then(Commands.argument("players", EntityArgument.players())
-								.executes(ctx -> assertChatPlayers(ctx, context)))));
+								.executes(ctx -> mode.check(ctx, attempt -> check(attempt, true))))));
 	}
 
-	private static int assertChat(CommandContext<CommandSourceStack> context, Context assertion) throws CommandSyntaxException {
+	private static AssertResult check(CommandContext<CommandSourceStack> context, boolean players) throws CommandSyntaxException {
 		TestExecutor executor = TestExecutor.current();
-		String patternString = StringArgumentType.getString(context, "pattern");
-		Pattern pattern = compilePattern(patternString);
+		String pattern = StringArgumentType.getString(context, "pattern");
+		Pattern compiled = compile(pattern);
+		Stream<String> messages = players
+				? EntityArgument.getPlayers(context, "players").stream().flatMap(p -> executor.chatMessages(p.getUUID()))
+				: executor.chatMessages();
+		List<String> received = messages.toList();
+		int count = (int) received.stream().filter(msg -> compiled.matcher(msg).find()).count();
 
-		return assertion.apply(() -> {
-			int count = (int) executor.chatMessages().filter(msg -> pattern.matcher(msg).find()).count();
-
-			return new TestExecutor.AssertResult(count, negated -> {
-				String key = Assertions.getTranslationKey("chat", negated);
-				return Component.translatable(key, patternString, count);
-			});
-		});
+		return AssertResult.of(count, negated -> Messages.translatable(
+				negated ? "ward.assert.not_chat" : "ward.assert.chat",
+				pattern, count, describe(received)));
 	}
 
-	private static int assertChatPlayers(CommandContext<CommandSourceStack> context, Context assertion) throws CommandSyntaxException {
-		TestExecutor executor = TestExecutor.current();
-		String patternString = StringArgumentType.getString(context, "pattern");
-		Pattern pattern = compilePattern(patternString);
-
-		return assertion.apply(() -> {
-			int count = (int) EntityArgument.getPlayers(context, "players")
-					.stream()
-					.flatMap(player -> executor.chatMessages(player.getUUID()))
-					.filter(msg -> pattern.matcher(msg).find()).count();
-
-			return new TestExecutor.AssertResult(count, negated -> {
-				String key = Assertions.getTranslationKey("chat", negated);
-				return Component.translatable(key, patternString, count);
-			});
-		});
-	}
-
-	/**
-	 * Compiles a regex pattern, converting invalid patterns into a readable command error.
-	 */
-	private static Pattern compilePattern(String pattern) throws CommandSyntaxException {
+	private static Pattern compile(String pattern) throws CommandSyntaxException {
 		try {
 			return Pattern.compile(pattern);
 		} catch (PatternSyntaxException e) {
-			throw ERROR_INVALID_PATTERN.create(pattern);
+			throw Messages.error("ward.assert.invalid_pattern", pattern);
 		}
+	}
+
+	private static String describe(List<String> received) {
+		if (received.isEmpty()) return "nothing";
+
+		int earlier = Math.max(0, received.size() - 5);
+		String sample = received.subList(earlier, received.size()).stream()
+				.map(msg -> '"' + (msg.length() > 80 ? msg.substring(0, 80) + "…" : msg) + '"')
+				.collect(Collectors.joining(", "));
+
+		return earlier > 0 ? earlier + " earlier, then " + sample : sample;
 	}
 }

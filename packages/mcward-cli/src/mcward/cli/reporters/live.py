@@ -2,12 +2,15 @@
 
 from collections.abc import Sequence
 from pathlib import Path
+from time import monotonic
 
 from rich.live import Live
 from rich.text import Text
 
 from mcward import (
     RunningEnvironment,
+    TestBatch,
+    TestLog,
     TestResult,
     TestSession,
     TestStatus,
@@ -38,17 +41,36 @@ def run(
     datapacks: Sequence[Path],
     environments: Sequence[RunningEnvironment],
     selector: str = "*:*",
+    coverage: bool = False,
+    verbose: bool = False,
     resolve: FileResolver | None = None,
+    world: Path | None = None,
+    origin: tuple[int, int] | None = None,
 ) -> TestSession:
     """Run tests across running environments with a live Rich display."""
     versions = [env.version for env in environments]
     console.print(render_header([p.name for p in datapacks], versions))
     resolve = resolve or pack_resolver(datapacks)
 
-    session = TestSession(versions)  # placeholder so the return is always bound
+    session = TestSession(versions)  # rebound by every frame; bound even if none arrives
+    rendered = 0.0
     with Live(console=console, refresh_per_second=10) as live:
-        for session in run_tests(datapacks, environments, selector=selector):
-            live.update(render_session(session, resolve), refresh=False)
+        frames = run_tests(
+            datapacks,
+            environments,
+            selector=selector,
+            coverage=coverage,
+            tick=0.1,
+            world=world,
+            origin=origin,
+        )
+        for session in frames:
+            # Events can outpace the display many times over; render at frame rate
+            if (now := monotonic()) - rendered < 0.1:
+                continue
+            rendered = now
+            live.update(render_session(session, resolve, verbose), refresh=False)
+        live.update(render_session(session, resolve, verbose), refresh=False)
     return session
 
 
@@ -58,17 +80,19 @@ def format_millis(millis: int) -> str:
 
 
 def describe_failure(outcome: VersionOutcome, file: str | None = None) -> str:
-    """The failure message, with the position suffix when the test carries one.
-
-    With a resolved source file the position is a ``path:line`` relative to
-    the project root, which terminals can detect and open; without one (e.g.
-    a zipped pack) it falls back to the bare line number.
-    """
+    """The failure message, with its position (``file:line`` when the file is known) and tick."""
     if outcome.line is None:
         return outcome.error
     if file is None:
         return f"{outcome.error} (line {outcome.line}, tick {outcome.tick})"
     return f"{outcome.error} ({file}:{outcome.line}, tick {outcome.tick})"
+
+
+def describe_log(log: TestLog, file: str | None = None) -> str:
+    """The logged text, with its position the way failures show theirs."""
+    if file is None:
+        return f"log: {log.message} (line {log.line}, tick {log.tick})"
+    return f"log: {log.message} ({file}:{log.line}, tick {log.tick})"
 
 
 def render_header(datapacks: Sequence[str], versions: Sequence[Version]) -> Text:
@@ -83,19 +107,34 @@ def render_header(datapacks: Sequence[str], versions: Sequence[Version]) -> Text
     return text
 
 
-def render_session(session: TestSession, resolve: FileResolver | None = None) -> Text:
+def render_session(
+    session: TestSession,
+    resolve: FileResolver | None = None,
+    verbose: bool = False,
+) -> Text:
     """The full aggregated results view for the test phase."""
     text = Text()
+    batches = session.batches
+    summary = session.summary
     _render_diagnostics(text, session, resolve)
-    for batch in session.batches:
-        text.append(f"\n {batch.name}\n", "dim")
-        for result in batch.results:
-            _render_result(text, result, resolve)
+    if not verbose and batches:
+        text.append("\n")
+        active = session.active_batches if not summary.done else set()
+        width = max(len(batch.name) for batch in batches)
+        counts = [_count(batch) for batch in batches]
+        count_width = max(map(len, counts))
+        for batch, count in zip(batches, counts, strict=True):
+            _render_batch(text, batch, active, width, f"{count:>{count_width}}", resolve)
+    else:
+        for batch in batches:
+            text.append(f"\n {_label(batch)}\n", "dim")
+            for result in batch.results:
+                _render_result(text, result, resolve)
 
     for version, message in session.aborted.items():
         text.append(f"✗ {version.name}: {message}\n", "red")
     text.append("\n")
-    _render_summary(text, session.summary, session.versions)
+    _render_summary(text, summary, session.versions)
     return text
 
 
@@ -112,8 +151,7 @@ def _render_diagnostics(
         text.append(f"{symbol} ", style)
         text.append(f"[{diagnostic.kind}] ")
 
-        # The path carries the id (data/<ns>/<folder>/<id-path>): show it
-        # in place of the id when it resolves
+        # The path already carries the id (data/<ns>/<folder>/<id-path>)
         file = resolve(diagnostic.kind.split(":", 1)[-1], diagnostic.id) if resolve else None
         if file:
             text.append(f"{file}", "dim")
@@ -125,10 +163,57 @@ def _render_diagnostics(
         text.append(f"  {diagnostic.message}\n", f"dim {style}")
 
 
+def _render_batch(
+    text: Text,
+    batch: TestBatch,
+    active: set[tuple[str, str | None]],
+    width: int,
+    count: str,
+    resolve: FileResolver | None = None,
+) -> None:
+    """One line per batch: status symbol, name, dimension, aligned passed count."""
+    statuses = [result.status for result in batch.results]
+    if TestStatus.FAILED in statuses:
+        status: TestStatus | None = TestStatus.FAILED
+    elif None in statuses or (batch.name, batch.dimension) in active:
+        status = None
+    elif TestStatus.SKIPPED in statuses:
+        status = TestStatus.SKIPPED
+    else:
+        status = TestStatus.PASSED
+
+    symbol, style = _SYMBOL[status]
+    text.append(f"{_frame(symbol)} ", style)
+    text.append(f"{batch.name:<{width}}")
+    text.append(f" {count}")
+    if batch.dimension:
+        text.append(f" ({batch.dimension})", "dim")
+    text.append("\n")
+
+    for result in batch.results:
+        if result.status in (TestStatus.FAILED, TestStatus.SKIPPED):
+            _render_result(text, result, resolve)
+
+
+def _label(batch: TestBatch) -> str:
+    return f"{batch.name} ({batch.dimension})" if batch.dimension else batch.name
+
+
+def _count(batch: TestBatch) -> str:
+    """Passed over the announced batch size, so the denominator is stable mid-run."""
+    passed = sum(result.status is TestStatus.PASSED for result in batch.results)
+    return f"{passed}/{max(batch.total or 0, len(batch.results))}"
+
+
+def _frame(symbol: str | tuple[str, ...]) -> str:
+    if isinstance(symbol, tuple):
+        return symbol[(int(console.get_time() * 16 % len(symbol)))]
+    return symbol
+
+
 def _render_result(text: Text, result: TestResult, resolve: FileResolver | None = None) -> None:
     symbol, symbol_style = _SYMBOL[result.status]
-    if isinstance(symbol, tuple):
-        symbol = symbol[(int(console.get_time() * 16 % len(symbol)))]
+    symbol = _frame(symbol)
 
     text.append("  ")
     text.append(f"{symbol} ", symbol_style)
@@ -152,6 +237,15 @@ def _render_result(text: Text, result: TestResult, resolve: FileResolver | None 
             if result.outcomes[version].status is TestStatus.SKIPPED
         ]
         _render_failure(text, result, skipped, "Skipped", "yellow", resolve)
+    _render_logs(text, result, resolve)
+
+
+def _render_logs(text: Text, result: TestResult, resolve: FileResolver | None = None) -> None:
+    file = resolve("test", result.source) if resolve and result.logs else None
+    for version in result.versions:
+        prefix = f"{version.name}: " if len(result.versions) > 1 else ""
+        for log in result.logs.get(version, ()):
+            text.append(f"    {prefix}{describe_log(log, file)}\n", "dim")
 
 
 def _render_failure(
@@ -162,7 +256,7 @@ def _render_failure(
     style: str,
     resolve: FileResolver | None = None,
 ) -> None:
-    file = resolve("test", result.name) if resolve else None
+    file = resolve("test", result.source) if resolve else None
 
     if len(result.versions) == 1:
         message = describe_failure(result.outcomes[versions[0]], file)
@@ -178,7 +272,11 @@ def _render_failure(
 
 def _render_summary(text: Text, summary: TestSummary, versions: tuple[Version, ...]) -> None:
     if not summary.done:
-        text.append(f"Tests: {summary.completed}/{summary.total} completed", "dim")
+        if summary.total:
+            text.append(f"Tests: {summary.completed}/{summary.total} completed", "dim")
+        else:
+            # Nothing has been announced yet: the server is still deploying and booting
+            text.append("Starting tests…", "dim")
         return
 
     if len(versions) > 1:

@@ -4,23 +4,19 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "BuildContextsMixin",
-    "CallFunctionMixin",
-    "CompositeEntryBaseMixin",
+    "CommandFunctionMixin",
     "ContextChainMixin",
-    "EntitySelectorMixin",
-    "GameTestHelperMixin",
+    "GameTestRunnerListenerMixin",
     "GameTestRunnerMixin",
     "IOWorkerMixin",
-    "LootItemConditionsMixin",
-    "LootItemFunctionsMixin",
-    "LootPoolEntriesMixin",
+    "KeyDispatchCodecMixin",
+    "LootDataTypeMixin",
     "LootPoolEntryContainerMixin",
-    "LootPoolSingletonContainerMixin",
     "LootTableMixin",
     "MacroFunctionMixin",
     "MappedRegistryMixin",
-    "NumberProvidersMixin",
     "PackMixin",
+    "PendingRegistrationMixin",
     "PlayerAdvancementsMixin",
     "PlayerListMixin",
     "PlayerMixin",
@@ -32,8 +28,10 @@
     "ServerFunctionLibraryMixin",
     "ServerPlayerMixin",
     "SimpleJsonResourceReloadListenerMixin",
-    "SlotSourcesMixin",
     "TagLoaderMixin",
+    "TranslatableContentsMixin"
+  ],
+  "server": [
     "server.MainMixin"
   ],
   "injectors": {
@@ -41,5 +39,5 @@
   },
   "overwrites": {
     "requireAnnotations": true
-	}
+  }
 }

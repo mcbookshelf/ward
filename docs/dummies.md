@@ -1,68 +1,78 @@
 # Dummies
 
-Dummies are fake players for testing player-specific mechanics: interactions,
-inventories, advancements, chat, damage — anything that needs a real
-`ServerPlayer` on the server. They are inspired by
-[Carpet](https://github.com/gnembon/fabric-carpet)'s fake players.
+Dummies are fake players. Use them to test anything that needs a player:
+using items, opening containers, taking damage, and triggering advancements.
 
-A dummy is a full server-side player attached to a no-op network connection:
+A dummy behaves like a real player on the server:
 
-- it spawns in **survival mode** on the bottom center of the block containing
-  the position of the command that created it — placement is block-aligned
-  and deterministic however the position was derived,
-- it ticks like a real player (gravity, damage, item use, container logic),
-  counts for `@a`/`@p` selectors, and receives chat like anyone else,
-- it is never saved with the world,
-- when it dies it stays on the death screen like a real player — respawn it
-  with `/dummy <name> respawn`, or enable the `doImmediateRespawn` game rule
-  to make dummies respawn automatically,
+- It spawns in survival mode.
+- Without a name it is called `dummy-1`, `dummy-2`, and so on, counted from 1 in each batch
+  of tests, so a run gives the same names every time.
+- It has gravity, takes damage, uses items and containers.
+- It matches `@a` and `@p`, and receives chat.
+- It is never saved with the world.
+- When it dies it waits on the death screen. Use `/dummy <name> respawn`,
+  or set the `immediate_respawn` game rule so dummies respawn on their own.
+- A dummy spawned by a test leaves when the test ends, and its scores and its
+  team go with it. A dummy spawned anywhere else, such as an environment
+  function, stays until something removes it.
 
-## Creating dummies
+## Create a dummy
 
-Two ways:
-
-- **`/dummy <name> spawn`** — spawns a dummy with that exact name at the
-  command source's position. The name must not collide with a connected
-  player (or another dummy).
-- **[`# @dummy` directive](directives.md)** — spawns a dummy with a generated
-  name (`dummy-<number>`) when the test starts and makes it the executor of
-  every command in the test, so it is simply `@s`:
+Use the [`@dummy` directive](directives.md). It spawns a dummy
+when the test starts and runs the test as that dummy, so it is `@s`:
 
 ```mcfunction
-# @dummy 8 1 8
+# @template ward:empty/3x3x3
+# @dummy ~1 ~ ~1
 
-dummy @s mainhand 3
-dummy @s use block 8 0 9
-assert block 8 0 9 minecraft:torch
+setblock ~1 ~ ~2 minecraft:stone
+item replace entity @s weapon.mainhand with minecraft:torch
+dummy @s use block ~1 ~ ~2
+assert block ~1 ~1 ~2 minecraft:torch
 ```
 
-## Subcommands
+To pick a name, or to spawn several dummies, use the command:
 
-All actions hard-fail with a descriptive error when they cannot be performed —
-a dummy that is already sneaking cannot `sneak true`, a mid-air dummy cannot
-`jump`. This is intentional: a test action that does nothing is a bug in the
-test.
+```mcfunction
+dummy alice spawn
+dummy alice use block ~1 ~ ~2
+```
+
+The name must be free: no connected player or dummy with the same name.
+A dummy spawns at the bottom center of the block it is given.
+
+A dummy is 1.8 blocks tall and the default test area is one block high, closed
+by a barrier ceiling. A dummy that stays there suffocates: it loses health
+every few ticks. Give it headroom with a taller template such as
+[`ward:empty/3x3x3`](world.md#test-areas), or with `@skyaccess`,
+which removes the ceiling.
+
+## Commands
+
+Each action fails with an error when the dummy cannot do it. Inside a test,
+that error does not fail the test. Write `assert run dummy @s jump` when the
+action has to work.
+
+A dummy has no reach and needs no line of sight: it can use or attack anything
+that is loaded.
 
 | Command | Action | Fails when |
 | --- | --- | --- |
 | `dummy <name> spawn` | Spawn a new dummy | name already taken |
 | `dummy <name> leave` | Disconnect the dummy | |
-| `dummy <name> respawn` | Respawn a dead dummy | |
+| `dummy <name> respawn` | Respawn a dead dummy | not dead |
 | `dummy <name> jump` | Jump | not on the ground |
 | `dummy <name> swap` | Swap main hand and off hand | |
-| `dummy <name> attack <entity>` | Melee-attack an entity | |
-| `dummy <name> mine <pos>` | Break the block (instantly, respecting protection) | block cannot be broken |
-| `dummy <name> sneak <true\|false>` | Start/stop sneaking | already in that state |
-| `dummy <name> sprint <true\|false>` | Start/stop sprinting | already in that state |
-| `dummy <name> mainhand <slot>` | Select hotbar slot `0`-`8` | already selected |
+| `dummy <name> attack <entity>` | Attack an entity in melee | |
+| `dummy <name> mine <pos>` | Break the block instantly | block cannot be broken |
+| `dummy <name> sneak <true\|false>` | Start or stop sneaking | already in that state |
+| `dummy <name> sprint <true\|false>` | Start or stop sprinting | already in that state |
+| `dummy <name> mainhand <slot>` | Select hotbar slot `0` to `8` | already selected |
+| `dummy <name> selectslot <slot>` | Select hotbar slot `1` to `9`, like packtest: `selectslot 1` is `mainhand 0` | already selected |
 | `dummy <name> drop` | Drop one item from the main hand | |
-| `dummy <name> drop all` | Drop the whole main-hand stack | |
-| `dummy <name> drop from <slot> [all]` | Drop from a specific inventory slot | |
-| `dummy <name> use` | Use the held item (main hand, then off hand) | nothing usable |
-| `dummy <name> use block <pos> [<direction>]` | Use the held item on a block face (default `up`) | interaction not consumed |
-| `dummy <name> use entity <entity> [<pos>]` | Interact with an entity, optionally at a precise point | interaction not consumed |
-
-`<name>` accepts a player name or a selector resolving to a dummy (`@s` inside
-a `@dummy` test); targeting a real player is an error. `drop` and
-`drop from` return the number of items dropped, the `use` variants try the
-main hand first and fall back to the off hand.
+| `dummy <name> drop all` | Drop the whole main hand stack | |
+| `dummy <name> drop from <slot> [all]` | Drop from an inventory slot | |
+| `dummy <name> use` | Use the held item (main hand, then off hand). `use block` does not fall back to it: a bucket or an ender pearl needs `use` | nothing usable |
+| `dummy <name> use block <pos> [<direction>]` | Use the held item on a block face (default `up`). A position with decimals picks the spot that is hit, such as the upper half of a face | nothing happened |
+| `dummy <name> use entity <entity> [<pos>]` | Interact with an entity, at an exact point if given | nothing happened |

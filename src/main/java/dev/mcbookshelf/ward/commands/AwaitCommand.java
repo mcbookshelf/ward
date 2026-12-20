@@ -11,26 +11,23 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.TimeArgument;
 
-import dev.mcbookshelf.ward.TestExecutor;
 import dev.mcbookshelf.ward.commands.assertions.Assertion;
 import dev.mcbookshelf.ward.commands.assertions.Assertions;
+import dev.mcbookshelf.ward.test.TestExecutor;
 
-/**
- * The await command for waiting until conditions are met.
- */
 public final class AwaitCommand {
 	private AwaitCommand() {
 	}
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
-		Assertion.Context root = new Assertion.Context(dispatcher, context, Assertion.Mode.AWAIT_TRUE);
-		Assertion.Context not = new Assertion.Context(dispatcher, context, Assertion.Mode.AWAIT_FALSE);
+		Assertion.Mode plain = new Assertion.Mode(false, false);
+		Assertion.Mode not = new Assertion.Mode(false, true);
 
 		dispatcher.register(Assertions.build(Commands.literal("await")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.then(Assertions.build(Commands.literal("not"), not))
+				.then(Assertions.build(Commands.literal("not"), dispatcher, context, not))
 				.then(Commands.literal("delay").then(Commands.argument("time", TimeArgument.time())
-						.executes(AwaitCommand::delay))), root));
+						.executes(AwaitCommand::delay))), dispatcher, context, plain));
 	}
 
 	private static int delay(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

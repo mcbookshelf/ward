@@ -1,48 +1,37 @@
-"""Release automation for Ward, driven by the versions committed to the tree.
-
-    uv run tools/release.py python [--dry-run]   # the mcward packages
-    uv run tools/release.py java [--dry-run]     # the ward mod
-
-No commit parsing: bumping a version file *is* the release request, and a
-release happens when the tag for the version in the tree does not exist yet.
-
-- python: the root pyproject.toml is the single source of truth (bump it
-  with `just bump python 1.2.0`); workspace members declare a dynamic version
-  that resolves from it at build time, so all mcward packages version in
-  lockstep. Publishes to PyPI and tags v1.2.0 (no build metadata: python
-  releases target every Minecraft version at once).
-- java: gradle.properties carries mod_version and minecraft_version; the
-  tag is fabric-api style with the full version (v1.4.1+26.1.2). Bumping
-  either property releases: a new minecraft_version alone is a
-  compatibility build (same feature set, new build metadata). Builds the
-  jar and publishes to Modrinth (as beta when targeting a snapshot).
-
-Nothing is committed: a release publishes the artifacts first and ends by
-creating the GitHub release — notes generated from the merged PRs since
-the previous tag of the same stream, built artifacts attached. The tag
-marks completion, so a partially failed run is simply re-run: publishing
-steps skip what already exists.
-"""
+"""Publish the versions of the tree that have no tag; the tag comes last, so rerun on failure."""
 
 import argparse
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
+from typing import IO
 
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 
 MODRINTH_API = "https://api.modrinth.com/v2"
+FABRIC_META = "https://meta.fabricmc.net/v2"
 PROJECT_ID = "arCLMKiz"  # https://modrinth.com/mod/ward
 FABRIC_API_ID = "P7dR8mSH"  # https://modrinth.com/mod/fabric-api
 
 # Modrinth's API rules require a uniquely identifying user agent
 USER_AGENT = "mcbookshelf/ward release scripts (github.com/mcbookshelf/ward)"
+
+REPOSITORY = "https://github.com/mcbookshelf/ward"
+PULL_REQUEST = re.compile(r"\(#(\d+)\)$")
+COMMAND_TREES = "packages/mcward-beet/src/mcward/mecha/resources"
+# A commit shows in the notes of each stream whose files it touched
+STREAM_PATHS = {
+    "python": ["packages", "pyproject.toml"],
+    "java": ["src", "gradle.properties", "build.gradle", "settings.gradle", "gradle"],
+}
 
 
 def main() -> int:
@@ -71,24 +60,30 @@ def release_python(dry_run: bool) -> int:
     # Stale artifacts of older versions must never reach `uv publish dist/*`
     shutil.rmtree(ROOT / "dist", ignore_errors=True)
     subprocess.run(["uv", "build", "--all-packages"], check=True)
-    # Trusted publishing via OIDC: PyPI mints one token covering every project
-    # with a matching publisher, so the dist/* default uploads all packages in
-    # one go. --check-url tolerates re-runs after a partial upload by skipping
-    # files already on the index
+    # One OIDC token covers every project; --check-url skips files already uploaded
     subprocess.run(["uv", "publish", "--check-url", "https://pypi.org/simple/"], check=True)
 
-    notes = generate_notes(tag, previous)
+    notes = release_notes("python", previous)
     create_release(tag, f"mcward {version}", notes, assets=sorted(ROOT.glob("dist/*")))
     print(f"python: released {tag}")
     return 0
 
 
 def release_java(dry_run: bool) -> int:
-    """Build and publish the mod to Modrinth when its full version has no tag yet."""
+    """Publish the built mod, or add this Minecraft to the last release if nothing changed."""
     version = read_gradle_property("mod_version")
     minecraft = read_gradle_property("minecraft_version")
     tag = f"v{version}+{minecraft}"
     previous = last_tag("v[0-9]*+*")
+
+    reusable = None
+    if previous and not tag_exists(tag) and can_reuse(previous, version, minecraft):
+        reusable = modrinth_release(previous.removeprefix("v"))
+    if reusable and minecraft in reusable["game_versions"]:
+        print(f"java: {previous} already supports {minecraft}")
+        return 0
+    if reusable and dry_run:
+        print(f"java: would add {minecraft} to {previous} if the jar did not change, else:")
 
     if (skip := check_released("java", tag, previous, dry_run)) is not None:
         return skip
@@ -97,7 +92,12 @@ def release_java(dry_run: bool) -> int:
     subprocess.run([gradlew, "build"], check=True)
     jar = mod_jar()
 
-    notes = generate_notes(tag, previous)
+    if reusable and same_contents(jar, download_jar(reusable)):
+        add_game_version(reusable, minecraft)
+        print(f"java: added {minecraft} to {previous}")
+        return 0
+
+    notes = release_notes("java", previous)
     publish_modrinth(version, minecraft, jar, changelog=notes)
 
     # Snapshot builds are prereleases
@@ -107,24 +107,73 @@ def release_java(dry_run: bool) -> int:
     return 0
 
 
+def can_reuse(previous: str, version: str, minecraft: str) -> bool:
+    """Whether the previous release may take this Minecraft; a full release never joins a beta."""
+    mod, _, supported = previous.removeprefix("v").partition("+")
+    return mod == version and ("-" in minecraft or "-" not in supported)
+
+
+def same_contents(jar: Path | IO[bytes], other: Path | IO[bytes]) -> bool:
+    """Whether two jars hold the same files; the manifest names the Minecraft of the build."""
+
+    def contents(file: Path | IO[bytes]) -> dict[str, bytes]:
+        with zipfile.ZipFile(file) as archive:
+            names = set(archive.namelist()) - {"META-INF/MANIFEST.MF"}
+            return {name: archive.read(name) for name in names}
+
+    return contents(jar) == contents(other)
+
+
 def check_released(stream: str, tag: str, previous: str | None, dry_run: bool) -> int | None:
     """The early-exit code when there is nothing to do, or None to proceed."""
     if tag_exists(tag):
         print(f"{stream}: {tag} already released")
         return 0
     if dry_run:
-        print(f"{stream}: would release {tag} (previous: {previous or 'none'})")
+        print(f"{stream}: would release {tag} (previous: {previous or 'none'}) with the notes:")
+        print(release_notes(stream, previous), end="")
         return 0
     return None
 
 
-def publish_modrinth(version: str, minecraft: str, jar: Path, changelog: str) -> None:
-    """Upload the jar as a new Modrinth version, skipping an already published one."""
+def modrinth_release(number: str) -> dict | None:
+    """The Modrinth version with this number."""
+    with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
+        published = get_json(client, f"{MODRINTH_API}/project/{PROJECT_ID}/version")
+    return next((entry for entry in published if entry["version_number"] == number), None)
+
+
+def download_jar(release: dict) -> IO[bytes]:
+    url = release["files"][0]["url"]
+    response = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=120)
+    response.raise_for_status()
+    return io.BytesIO(response.content)
+
+
+def add_game_version(release: dict, minecraft: str) -> None:
+    """List one more Minecraft on a Modrinth version; the token needs the "write versions" scope."""
+    response = httpx.patch(
+        f"{MODRINTH_API}/version/{release['id']}",
+        headers={"User-Agent": USER_AGENT, "Authorization": modrinth_token()},
+        json={"game_versions": [*release["game_versions"], minecraft]},
+        timeout=30,
+    )
+    if response.is_error:
+        raise SystemExit(
+            f"release: modrinth update failed ({response.status_code}): {response.text}"
+        )
+
+
+def modrinth_token() -> str:
     if not (token := os.environ.get("MODRINTH_TOKEN", "")):
         raise SystemExit("release: MODRINTH_TOKEN is required")
+    return token
 
+
+def publish_modrinth(version: str, minecraft: str, jar: Path, changelog: str) -> None:
+    """Upload the jar as a new Modrinth version, skipping an already published one."""
     number = f"{version}+{minecraft}"
-    headers = {"User-Agent": USER_AGENT, "Authorization": token}
+    headers = {"User-Agent": USER_AGENT, "Authorization": modrinth_token()}
 
     with httpx.Client(base_url=MODRINTH_API, headers=headers, timeout=120) as client:
         published = client.get(f"/project/{PROJECT_ID}/version")
@@ -159,12 +208,27 @@ def publish_modrinth(version: str, minecraft: str, jar: Path, changelog: str) ->
     print(f"modrinth: published {number} for {minecraft}")
 
 
-def generate_notes(tag: str, previous: str | None) -> str:
-    """Release notes GitHub generates from the merged PRs since the previous tag."""
-    command = ["gh", "api", "repos/{owner}/{repo}/releases/generate-notes", "--jq", ".body"]
-    command += ["-f", f"tag_name={tag}", "-f", f"target_commitish={head()}"]
-    command += ["-f", f"previous_tag_name={previous}"] if previous else []
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+def release_notes(stream: str, previous: str | None) -> str:
+    """The commits since the previous tag that touched the stream's files, one per line."""
+    revisions = f"{previous}..HEAD" if previous else "HEAD"
+    subjects = _git("log", "--format=%s", revisions, "--", *STREAM_PATHS[stream]).splitlines()
+    trees = []
+    if stream == "python" and previous:
+        added = _git("diff", "--name-only", "--diff-filter=A", revisions, "--", COMMAND_TREES)
+        trees = [Path(name).stem for name in added.splitlines()]
+    return format_notes(subjects, trees)
+
+
+def format_notes(subjects: list[str], trees: list[str]) -> str:
+    lines = [PULL_REQUEST.sub(rf"([#\1]({REPOSITORY}/pull/\1))", s) for s in subjects]
+    lines = [line for line in lines if not line.startswith("chore(release)")]
+    lines += [f"Command tree of Ward {version}" for version in trees]
+    return "\n".join(f"- {line}" for line in lines or ["No change besides the version"]) + "\n"
+
+
+def _git(*args: str) -> str:
+    command = ["git", *args]
+    return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
 
 def create_release(
@@ -193,10 +257,7 @@ def mod_jar() -> Path:
 
 
 def head() -> str:
-    result = subprocess.run(
-        ["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True
-    )
-    return result.stdout.strip()
+    return _git("rev-parse", "HEAD").strip()
 
 
 def tag_exists(tag: str) -> bool:
@@ -216,6 +277,12 @@ def last_tag(pattern: str, exclude: str = "") -> str | None:
         text=True,
     )
     return result.stdout.strip() if result.returncode == 0 else None
+
+
+def get_json(client: httpx.Client, url: str):
+    response = client.get(url)
+    response.raise_for_status()
+    return response.json()
 
 
 def read_version(pyproject: Path) -> str:

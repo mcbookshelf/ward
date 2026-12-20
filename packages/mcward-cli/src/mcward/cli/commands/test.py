@@ -1,15 +1,15 @@
-"""Test command - run datapack tests."""
-
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 
 import rich_click as click
 
-from mcward import WardError
+from mcward import TestSession
 
 from ..datapacks import DEFAULT_PATTERNS, discover_datapacks
-from ..environments import manager, select_compatible, start_environments
-from ..reporters import github, live
-from ..ui import console
+from ..session import check_watch, load_config, rerunnable, run_session, test_options
+from ..watch import watch as watch_tests
+from ..writers import is_report_file, parse_coverage_report
 
 
 @click.command()
@@ -20,48 +20,48 @@ from ..ui import console
     multiple=True,
     help="Datapack paths or glob patterns",
 )
-@click.option(
-    "--version",
-    "-v",
-    "versions",
-    multiple=True,
-    help="Minecraft version(s) to test on",
-)
-@click.option(
-    "--reporter",
-    type=click.Choice(["live", "github"]),
-    default="live",
-    help="Result output: interactive live display, or GitHub Actions annotations",
-)
-@click.argument("selector", default="*:*")
+@test_options
 def test(
     versions: tuple[str, ...],
     packs: tuple[str, ...],
     reporter: str,
+    coverage: bool,
+    coverage_reports: tuple[str, ...],
+    coverage_min: float | None,
+    junit_xml: Path | None,
+    verbose: bool,
+    watch: bool,
+    world: Path | None,
     selector: str,
 ) -> None:
     """Run datapack tests."""
+    check_watch(watch, reporter)
+    config = load_config(world)
     datapacks = discover_datapacks(packs if packs else DEFAULT_PATTERNS)
     if not datapacks:
         raise click.ClickException("Datapack not found")
+    specs = [parse_coverage_report(value) for value in coverage_reports]
 
-    strictest = max(datapacks, key=lambda datapack: datapack.min_format)
-    loosest = min(datapacks, key=lambda datapack: datapack.max_format)
-    if strictest.min_format > loosest.max_format:
-        raise click.ClickException(
-            f"Datapacks have disjoint pack format ranges: {strictest.path.name} needs "
-            f">= {strictest.min_format} but {loosest.path.name} caps at {loosest.max_format}"
+    def run_once(selector: str, versions: Sequence[str]) -> TestSession:
+        return run_session(
+            datapacks,
+            versions=versions,
+            reporter=reporter,
+            selector=selector,
+            coverage=coverage,
+            coverage_specs=specs,
+            coverage_min=coverage_min,
+            junit_xml=junit_xml,
+            verbose=verbose,
+            config=config,
         )
 
-    selected = versions or select_compatible(strictest.min_format, loosest.max_format)
-    paths = [datapack.path for datapack in datapacks]
-
-    run = github.run if reporter == "github" else live.run
-    try:
-        envs = start_environments([manager.get(v) for v in selected])
-        console.print()
-        session = run(paths, envs, selector)
-        if session.failed:
-            sys.exit(1)
-    except WardError as e:
-        raise click.ClickException(str(e)) from e
+    run = rerunnable(versions, run_once)
+    if watch:
+        watched = [datapack.path for datapack in datapacks]
+        paths = [*watched, config.world] if config.world else watched
+        watch_tests(
+            run, selector, paths, ignore=lambda path: is_report_file(path, specs, junit_xml)
+        )
+    elif run(selector).failed:
+        sys.exit(1)

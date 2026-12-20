@@ -1,7 +1,8 @@
-# Ward dev tasks — `just --list` shows everything
+# Ward dev tasks. `just --list` shows everything
 
 # Windows runs recipes through PowerShell; keep recipes single commands
-set windows-shell := ["powershell.exe", "-NoProfile", "-Command"]
+[windows]
+set shell := ["powershell.exe", "-NoProfile", "-Command"]
 
 gradlew := if os() == "windows" { ".\\gradlew.bat" } else { "./gradlew" }
 
@@ -35,7 +36,7 @@ lint:
 
 # Run the unit tests of every Python package
 test:
-    uv run pytest packages/mcward-core/tests packages/mcward-cli/tests packages/mcward-beet/tests
+    uv run pytest packages/mcward/tests packages/mcward-cli/tests packages/mcward-beet/tests
 
 # Type-check the Python packages with ty
 types:
