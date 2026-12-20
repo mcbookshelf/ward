@@ -63,6 +63,7 @@ passed = [
   "ward:dimension_custom",
   "ward:max_ticks_alias",
   "ward:directives_combined",
+  "ward:directive_values",
   "ward:directive_header",
   "ward:nested/inside",
   "ward:line_continuation",
@@ -257,7 +258,7 @@ unreached = []
 [diagnostics."ward:test"]
 "ward:invalid_test" = "Unknown or incomplete command"
 "ward:invalid_environment" = "ward:does_not_exist"
-"ward:invalid_directive" = "Value must be true or false"
+"ward:invalid_directive" = "Invalid directive @optional on line 1: Invalid boolean"
 "ward:invalid_dimension" = "Unknown dimension 'ward:does_not_exist'"
 "ward:invalid_macro" = "Macro line on line 1: the test has no @cases"
 "ward:invalid_cases" = "Value must be a list of compounds"
@@ -265,7 +266,9 @@ unreached = []
 "ward:invalid_slash" = "preceding forwards slash"
 "ward:invalid_validation" = "are not provided in this context"
 "ward:validation_warning" = "always false"
-"ward:invalid_number" = "Value must be a whole number"
+"ward:invalid_number" = "Invalid directive @timeout on line 1: Expected integer"
+"ward:invalid_rotation" = "Invalid directive @rotation on line 1: Rotation must be a multiple of 90 degrees"
+"ward:invalid_trailing" = "Invalid directive @max_ticks on line 1: Unexpected trailing input 'ticks'"
 "ward:invalid_successes" = "@required_successes is above @max_attempts"
 "ward:unknown_directive" = "Invalid directive @does_not_exist on line 1: Unknown directive"
 

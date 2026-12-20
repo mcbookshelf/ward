@@ -24,6 +24,9 @@ public class MainMixin {
 		if (Ward.GENERATE_COMMANDS != null) {
 			Ward.exportCommandTree(Path.of(Ward.GENERATE_COMMANDS));
 			info.cancel();
+		} else if (Ward.GENERATE_RESOURCES != null) {
+			Ward.exportResources(Path.of(Ward.GENERATE_RESOURCES));
+			info.cancel();
 		} else if (Ward.DAEMON) {
 			WardDaemon.launch(settings.getProperties().levelName);
 			info.cancel();

@@ -177,7 +177,7 @@ public record TestFunction(Identifier id, @Nullable CompoundTag arguments, List<
 
 		try {
 			directives.add(name, value);
-		} catch (RuntimeException e) {
+		} catch (CommandSyntaxException | RuntimeException e) {
 			throw new IllegalArgumentException("Invalid directive @" + name + " on line " + line + ": " + e.getMessage());
 		}
 	}

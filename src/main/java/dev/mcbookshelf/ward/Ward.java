@@ -26,6 +26,7 @@ import dev.mcbookshelf.ward.commands.DummyCommand;
 import dev.mcbookshelf.ward.commands.FailCommand;
 import dev.mcbookshelf.ward.commands.LogCommand;
 import dev.mcbookshelf.ward.commands.SucceedCommand;
+import dev.mcbookshelf.ward.test.TestDirectives;
 
 public class Ward implements ModInitializer {
 	public static final String MOD_ID = "ward";
@@ -34,6 +35,7 @@ public class Ward implements ModInitializer {
 
 	public static final @Nullable String PORT_FILE = System.getProperty("ward.daemon");
 	public static final @Nullable String GENERATE_COMMANDS = System.getProperty("ward.generate.commands");
+	public static final @Nullable String GENERATE_RESOURCES = System.getProperty("ward.generate.resources");
 
 	public static final boolean DAEMON = PORT_FILE != null;
 	public static final boolean AUDIT = Boolean.getBoolean("ward.audit");
@@ -59,21 +61,33 @@ public class Ward implements ModInitializer {
 	public static void exportCommandTree(Path outputDir) {
 		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
 		registerCommands(dispatcher);
+		export(dispatcher, outputDir.resolve(version().split("\\+", 2)[0] + ".json"));
+	}
 
+	/**
+	 * Exports what the jar carries: the commands of a test and its directives.
+	 */
+	public static void exportResources(Path outputDir) {
+		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+		registerCommands(dispatcher);
+		export(dispatcher, outputDir.resolve("ward.commands.json"));
+		export(TestDirectives.DISPATCHER, outputDir.resolve("ward.directives.json"));
+	}
+
+	private static <S> void export(CommandDispatcher<S> dispatcher, Path output) {
 		JsonObject tree = ArgumentUtils.serializeNodeToJson(dispatcher, dispatcher.getRoot());
-		Path output = outputDir.resolve(version().split("\\+", 2)[0] + ".json");
 
 		try {
-			Files.createDirectories(outputDir);
+			Files.createDirectories(output.getParent());
 
 			try (BufferedWriter writer = Files.newBufferedWriter(output)) {
 				GSON.toJson(tree, writer);
 				writer.write("\n");
 			}
 
-			LOGGER.info("Exported command tree to {}", output.toAbsolutePath());
+			LOGGER.info("Exported {}", output.toAbsolutePath());
 		} catch (IOException | JsonIOException e) {
-			LOGGER.error("Failed to export command tree", e);
+			LOGGER.error("Failed to export {}", output, e);
 			System.exit(-1);
 		}
 	}
