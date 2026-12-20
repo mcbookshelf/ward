@@ -46,9 +46,9 @@ all fail the suite.
 
 ```
 src/                  Fabric mod (Java)
-packages/mcward-core  Python library: environments, server lifecycle, the WardBridge protocol
-packages/mcward-cli   The mcward command-line interface
-packages/mcward-beet  The beet plugin and beet test command
+packages/mcward       The mcward library (its pyproject is the root one)
+packages/mcward-cli   The mcward command-line interface, installed by mcward[cli]
+packages/mcward-beet  The beet plugin and beet test command, installed by mcward[beet]
 tools/                Dev and release tooling (run with uv run tools/<name>.py)
 tests/                Integration fixture packs and expected report
 docs/                 User documentation
@@ -69,10 +69,10 @@ file is the release request. On every push, `tools/release.py` tags and
 publishes whatever version has no tag yet. Nothing else decides. There are
 two independent streams:
 
-- **Python packages**: the root `pyproject.toml` is the source of truth and
-  all `mcward*` packages derive their version from it at build time. Bump it
-  in your PR with `just bump python 1.2.0`; merging to `main` tags `v1.2.0`
-  and publishes every package to PyPI.
+- **Python packages**: `mcward`, `mcward-cli` and `mcward-beet` share the
+  version of the root `pyproject.toml` and pin each other to it exactly. Bump
+  it in your PR with `just bump python 1.2.0`, which also rewrites the pins;
+  merging to `main` tags `v1.2.0` and publishes the three to PyPI.
 
 - **The mod**: versioned by `gradle.properties`, with `mod_version` plus the
   targeted `minecraft_version`, tagged fabric-api style with the full version
@@ -80,7 +80,21 @@ two independent streams:
   `just bump java 1.2.3` when the mod changes; a new `minecraft_version`
   alone releases a compatibility build (same mod version, new build
   metadata), so `1.2.3+26.1.2` and `1.2.3+26.2` carry the exact same feature
-  set. The mod releases from `main` and from maintenance branches.
+  set. The mod releases from `main` and from maintenance branches. When an
+  automated Minecraft bump does not build, check `loom_version` against
+  <https://fabricmc.net/develop>.
+
+The notes of a release list the commits since the previous tag of its stream
+that touched its files: `packages/` and `pyproject.toml` for Python, `src/` and
+the Gradle files for the mod. A change to both shows in both.
+
+The bridge protocol between the CLI and the mod stays at 1. Every published mod
+rejects another number, and an old Minecraft version may never get a newer mod,
+so a bump would cut the CLI off from it. The protocol only grows instead: never
+remove or rename an event or a field, and never change what one means. A mod
+names what it can do in the `features` of its status. The CLI never needs a
+feature for a plain run, and fails with a clear error only when an option needs
+one the mod lacks.
 
 Follow semver when picking a version: new functionality bumps minor,
 bugfixes bump patch, breaking changes bump major.

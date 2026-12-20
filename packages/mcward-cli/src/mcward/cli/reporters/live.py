@@ -10,6 +10,7 @@ from rich.text import Text
 from mcward import (
     RunningEnvironment,
     TestBatch,
+    TestLog,
     TestResult,
     TestSession,
     TestStatus,
@@ -43,6 +44,8 @@ def run(
     coverage: bool = False,
     verbose: bool = False,
     resolve: FileResolver | None = None,
+    world: Path | None = None,
+    origin: tuple[int, int] | None = None,
 ) -> TestSession:
     """Run tests across running environments with a live Rich display."""
     versions = [env.version for env in environments]
@@ -52,7 +55,16 @@ def run(
     session = TestSession(versions)  # rebound by every frame; bound even if none arrives
     rendered = 0.0
     with Live(console=console, refresh_per_second=10) as live:
-        for session in run_tests(datapacks, environments, selector=selector, coverage=coverage):
+        frames = run_tests(
+            datapacks,
+            environments,
+            selector=selector,
+            coverage=coverage,
+            tick=0.1,
+            world=world,
+            origin=origin,
+        )
+        for session in frames:
             # Events can outpace the display many times over; render at frame rate
             if (now := monotonic()) - rendered < 0.1:
                 continue
@@ -74,6 +86,13 @@ def describe_failure(outcome: VersionOutcome, file: str | None = None) -> str:
     if file is None:
         return f"{outcome.error} (line {outcome.line}, tick {outcome.tick})"
     return f"{outcome.error} ({file}:{outcome.line}, tick {outcome.tick})"
+
+
+def describe_log(log: TestLog, file: str | None = None) -> str:
+    """The logged text, with its position the way failures show theirs."""
+    if file is None:
+        return f"log: {log.message} (line {log.line}, tick {log.tick})"
+    return f"log: {log.message} ({file}:{log.line}, tick {log.tick})"
 
 
 def render_header(datapacks: Sequence[str], versions: Sequence[Version]) -> Text:
@@ -218,6 +237,15 @@ def _render_result(text: Text, result: TestResult, resolve: FileResolver | None 
             if result.outcomes[version].status is TestStatus.SKIPPED
         ]
         _render_failure(text, result, skipped, "Skipped", "yellow", resolve)
+    _render_logs(text, result, resolve)
+
+
+def _render_logs(text: Text, result: TestResult, resolve: FileResolver | None = None) -> None:
+    file = resolve("test", result.source) if resolve and result.logs else None
+    for version in result.versions:
+        prefix = f"{version.name}: " if len(result.versions) > 1 else ""
+        for log in result.logs.get(version, ()):
+            text.append(f"    {prefix}{describe_log(log, file)}\n", "dim")
 
 
 def _render_failure(
@@ -228,7 +256,7 @@ def _render_failure(
     style: str,
     resolve: FileResolver | None = None,
 ) -> None:
-    file = resolve("test", result.name) if resolve else None
+    file = resolve("test", result.source) if resolve else None
 
     if len(result.versions) == 1:
         message = describe_failure(result.outcomes[versions[0]], file)

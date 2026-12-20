@@ -1,8 +1,10 @@
 """Tests for the mecha command tree resolution."""
 
+import json
 from pathlib import Path
 
 import pytest
+from mecha import Mecha
 
 from mcward.mecha import plugin
 
@@ -59,3 +61,23 @@ def test_older_than_any_tree(resources: Path, version: str) -> None:
 def test_invalid_version(resources: Path, version: str) -> None:
     with pytest.raises(ValueError, match="Invalid ward version"):
         plugin._command_tree(version)
+
+
+def test_tree_mecha_cannot_read_is_skipped(resources: Path) -> None:
+    """Minecraft 26.4 describes an argument without a parser."""
+    message = {"type": "argument", "argument": {"type": "minecraft:component"}}
+    tree = {
+        "type": "root",
+        "children": {"log": {"type": "literal", "children": {"message": message}}},
+    }
+    (resources / "1.11.0.json").write_text(json.dumps(tree), encoding="utf-8")
+
+    assert plugin._command_tree(None) == resources / "1.10.0.json"
+    assert plugin._command_tree("1.11.0") == resources / "1.10.0.json"
+
+
+def test_mecha_parses_with_the_default_tree() -> None:
+    mc = Mecha()
+    mc.spec.add_commands(json.loads(plugin._command_tree(None).read_text(encoding="utf-8")))
+
+    mc.parse("assert score #value ward matches 1\nawait delay 1t\n")

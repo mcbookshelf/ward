@@ -4,7 +4,7 @@ import sys
 
 import rich_click as click
 
-from .commands import clean, install, list_versions, start, status, stop, test
+from .commands import bench, clean, install, list_versions, start, status, stop, test
 from .ui import console
 
 click.rich_click.TEXT_MARKUP = "rich"
@@ -33,9 +33,9 @@ class DefaultCommandGroup(click.RichGroup):
 )
 def cli() -> None:
     """Ward, testing framework for Minecraft datapacks."""
-    pass
 
 
+cli.add_command(bench)
 cli.add_command(clean)
 cli.add_command(install)
 cli.add_command(list_versions)
